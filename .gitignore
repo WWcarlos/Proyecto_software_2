@@ -1,0 +1,14 @@
+# Configuración local de editores / IDE
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+
+# Entornos virtuales
+.venv/
+venv/
+
+# Variables de entorno / secretos
+.env
