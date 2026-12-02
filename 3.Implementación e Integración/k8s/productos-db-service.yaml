@@ -1,0 +1,18 @@
+# Service de la base de datos MySQL de productos.
+# Da el nombre DNS "productos-db" dentro del cluster; el servicio productos
+# se conecta a ese nombre (DB_HOST=productos-db).
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: productos-db
+  labels:
+    app: productos-db
+spec:
+  type: ClusterIP
+  selector:
+    app: productos-db
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
