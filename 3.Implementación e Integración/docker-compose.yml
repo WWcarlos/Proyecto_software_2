@@ -1,73 +1,57 @@
-# Sistema de Gestión de Inventarios - microservicios (Flask + MySQL)
-# Un solo compose: el API Gateway es el ÚNICO servicio que publica un puerto (8080).
-# Cada microservicio tiene su propia base de datos MySQL, accesible solo desde su servicio.
+# Sistema de Gestión de Inventarios - microservicios con Flask y MySQL
 #
-#   cp .env.example .env     (cambia los valores)
-#   docker compose up --build
+# Antes de levantar (solo la primera vez):  cp .env.example .env
+# Levantar:                                  docker compose up -d --build --wait
 #
-# Docker Compose es apoyo de desarrollo local; la orquestación final del proyecto será con Kubernetes.
-
-x-db: &db
-  image: mysql:8.4
-  restart: unless-stopped
-  networks: [red-interna]
-
-x-svc: &svc
-  restart: unless-stopped
-  networks: [red-interna]
-
-x-env-comun: &env-comun
-  token: ${SERVICE_TOKEN:-mi-token-super-secreto}      # los ms-* leen la variable "token"
-  SERVICE_TOKEN: ${SERVICE_TOKEN:-mi-token-super-secreto}
-  GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
-  GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
+# ${VARIABLE:-valor} toma el valor del archivo .env; si no está definido, usa el valor que va después de ":-".
+# Cada microservicio tiene su propia base de datos y solo el gateway publica un puerto (8080).
 
 services:
-  # ------------------------------------------------------------ API GATEWAY
+
+  # ---------- API GATEWAY: único punto de entrada al sistema ----------
   gateway:
-    <<: *svc
+    container_name: gateway
     build: ./ms-gateway
     ports:
-      - "8080:8000"          # único puerto expuesto al exterior
+      - "8080:8000"
     environment:
-      USUARIOS_URL: http://usuarios:8000
-      COMPRAS_URL: http://compras:8000
-      PRODUCTOS_URL: http://productos:8000
-      PROVEEDORES_URL: http://proveedores:8000
-      INVENTARIOS_URL: http://inventarios:8000
-      LOGISTICA_URL: http://logistica:8000
-      ANALITICA_URL: http://analitica:8000
       SERVICE_TOKEN: ${SERVICE_TOKEN:-mi-token-super-secreto}
     depends_on:
-      usuarios: { condition: service_healthy }
-      compras: { condition: service_healthy }
-      productos: { condition: service_healthy }
-      proveedores: { condition: service_healthy }
-      inventarios: { condition: service_healthy }
-      logistica: { condition: service_healthy }
-      analitica: { condition: service_healthy }
+      usuarios:
+        condition: service_healthy
+      compras:
+        condition: service_healthy
+      productos:
+        condition: service_healthy
+      proveedores:
+        condition: service_healthy
+      inventarios:
+        condition: service_healthy
+      logistica:
+        condition: service_healthy
+      analitica:
+        condition: service_healthy
 
-  # ------------------------------------------------------------ USUARIOS
+  # ---------- USUARIOS: login, JWT, roles y permisos ----------
   usuarios:
-    <<: *svc
+    container_name: usuarios
     build: ./ms-usuarios
     environment:
       DATABASE_URL: mysql+pymysql://usuarios:usuarios@usuarios-db:3306/usuarios?charset=utf8mb4
       JWT_SECRET: ${JWT_SECRET:-cambiar-este-secreto-en-desarrollo-0123456789}
-      JWT_EXPIRES_SECONDS: "3600"
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@inventarios.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin12345!}
     depends_on:
-      usuarios-db: { condition: service_healthy }
-    healthcheck: &hc-py
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      usuarios-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
-      timeout: 5s
       retries: 20
-      start_period: 10s
 
   usuarios-db:
-    <<: *db
+    container_name: usuarios-db
+    image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
       MYSQL_DATABASE: usuarios
@@ -75,29 +59,29 @@ services:
       MYSQL_PASSWORD: usuarios
     volumes:
       - usuarios-data:/var/lib/mysql
-    healthcheck: &hc-db
+    healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s
-      timeout: 5s
       retries: 30
 
-  # ------------------------------------------------------------ COMPRAS
+  # ---------- COMPRAS: órdenes de compra y recepciones ----------
   compras:
-    <<: *svc
+    container_name: compras
     build: ./ms-compras
     environment:
       DATABASE_URL: mysql+pymysql://compras:compras@compras-db:3306/compras?charset=utf8mb4
-      PROVEEDORES_URL: http://proveedores:8000
-      PRODUCTOS_URL: http://productos:8000
-      INVENTARIOS_URL: http://inventarios:8000
-      ANALITICA_URL: http://analitica:8000      # publica el evento orden.recibida
       SERVICE_TOKEN: ${SERVICE_TOKEN:-mi-token-super-secreto}
     depends_on:
-      compras-db: { condition: service_healthy }
-    healthcheck: *hc-py
+      compras-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 20
 
   compras-db:
-    <<: *db
+    container_name: compras-db
+    image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
       MYSQL_DATABASE: compras
@@ -105,145 +89,174 @@ services:
       MYSQL_PASSWORD: compras
     volumes:
       - compras-data:/var/lib/mysql
-    healthcheck: *hc-db
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 30
 
-  # ------------------------------------------------------------ PRODUCTOS
+  # ---------- PRODUCTOS: catálogo, categorías y unidades ----------
   productos:
-    <<: *svc
+    container_name: productos
     build: ./ms-productos
     environment:
-      <<: *env-comun
+      token: ${SERVICE_TOKEN:-mi-token-super-secreto}
       DB_HOST: productos-db
-      DB_PORT: "3306"
-      DB_USER: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
-      DB_NAME: bd_productos
-      PROVEEDORES_URL: http://proveedores:8000   # valida los proveedores asociados a un producto
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
     depends_on:
-      productos-db: { condition: service_healthy }
-    healthcheck: *hc-py
+      productos-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 20
 
   productos-db:
-    <<: *db
+    container_name: productos-db
+    image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
     volumes:
-      - ./ms-productos/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./ms-productos/init.sql:/docker-entrypoint-initdb.d/init.sql
       - productos-data:/var/lib/mysql
-    healthcheck: *hc-db
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 30
 
-  # ------------------------------------------------------------ PROVEEDORES
+  # ---------- PROVEEDORES ----------
   proveedores:
-    <<: *svc
+    container_name: proveedores
     build: ./ms-proveedores
     environment:
-      <<: *env-comun
+      token: ${SERVICE_TOKEN:-mi-token-super-secreto}
       DB_HOST: proveedores-db
-      DB_PORT: "3306"
-      DB_USER: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
-      DB_NAME: bd_proveedores
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
     depends_on:
-      proveedores-db: { condition: service_healthy }
-    healthcheck: *hc-py
+      proveedores-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 20
 
   proveedores-db:
-    <<: *db
+    container_name: proveedores-db
+    image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
     volumes:
-      - ./ms-proveedores/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./ms-proveedores/init.sql:/docker-entrypoint-initdb.d/init.sql
       - proveedores-data:/var/lib/mysql
-    healthcheck: *hc-db
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 30
 
-  # ------------------------------------------------------------ INVENTARIOS
+  # ---------- INVENTARIOS: bodegas, saldos, movimientos y alertas ----------
   inventarios:
-    <<: *svc
+    container_name: inventarios
     build: ./ms-inventarios
     environment:
-      <<: *env-comun
+      token: ${SERVICE_TOKEN:-mi-token-super-secreto}
       DB_HOST: inventarios-db
-      DB_PORT: "3306"
-      DB_USER: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
-      DB_NAME: bd_inventarios
-      ANALITICA_URL: http://analitica:8000
-      PRODUCTOS_URL: http://productos:8000
-      VALIDAR_PRODUCTO: "true"      # valida contra Productos que el producto exista
+      VALIDAR_PRODUCTO: "true"
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
     depends_on:
-      inventarios-db: { condition: service_healthy }
-    healthcheck: *hc-py
+      inventarios-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 20
 
   inventarios-db:
-    <<: *db
+    container_name: inventarios-db
+    image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
     volumes:
-      - ./ms-inventarios/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./ms-inventarios/init.sql:/docker-entrypoint-initdb.d/init.sql
       - inventarios-data:/var/lib/mysql
-    healthcheck: *hc-db
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 30
 
-  # ------------------------------------------------------------ LOGÍSTICA
+  # ---------- LOGÍSTICA: clientes, paquetes, envíos e insumos ----------
   logistica:
-    <<: *svc
+    container_name: logistica
     build: ./ms-logistica
     environment:
-      <<: *env-comun
+      token: ${SERVICE_TOKEN:-mi-token-super-secreto}
       DB_HOST: logistica-db
-      DB_PORT: "3306"
-      DB_USER: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
-      DB_NAME: bd_logistica
-      INVENTARIOS_MODE: http         # integración real con Inventarios (antes: stub)
-      INVENTARIOS_URL: http://inventarios:8000
-      ANALITICA_URL: http://analitica:8000      # publica el evento envio.creado
+      INVENTARIOS_MODE: http
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
     depends_on:
-      logistica-db: { condition: service_healthy }
-    healthcheck: *hc-py
+      logistica-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 20
 
   logistica-db:
-    <<: *db
+    container_name: logistica-db
+    image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
     volumes:
-      - ./ms-logistica/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./ms-logistica/init.sql:/docker-entrypoint-initdb.d/init.sql
       - logistica-data:/var/lib/mysql
-    healthcheck: *hc-db
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 30
 
-  # ------------------------------------------------------------ ANALÍTICA
+  # ---------- ANALÍTICA: indicadores, reportes y dashboard ----------
   analitica:
-    <<: *svc
+    container_name: analitica
     build: ./ms-analitica
     environment:
-      <<: *env-comun
+      token: ${SERVICE_TOKEN:-mi-token-super-secreto}
       DB_HOST: analitica-db
-      DB_PORT: "3306"
-      DB_USER: root
       DB_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
-      DB_NAME: bd_analitica
-      INVENTARIOS_URL: http://inventarios:8000   # saldos para existencias, valorización y dashboard
-      PRODUCTOS_URL: http://productos:8000       # precios y nombres de los productos
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
     depends_on:
-      analitica-db: { condition: service_healthy }
-    healthcheck: *hc-py
+      analitica-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 20
 
   analitica-db:
-    <<: *db
+    container_name: analitica-db
+    image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-clave}
     volumes:
-      - ./ms-analitica/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./ms-analitica/init.sql:/docker-entrypoint-initdb.d/init.sql
       - analitica-data:/var/lib/mysql
-    healthcheck: *hc-db
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 30
 
-  # ------------------------------------------------------------ PRUEBAS DE RENDIMIENTO (Locust)
-  # No se levanta con "docker compose up": solo con el perfil "pruebas", por ejemplo
+  # ---------- PRUEBAS DE RENDIMIENTO (Locust) ----------
+  # No arranca con "docker compose up" (por el perfil "pruebas"). Se ejecuta así:
   #   docker compose run --rm locust --integrante 1 --rapido
-  # Entra por el gateway igual que un cliente externo; los resultados quedan en pruebas_rendimiento/resultados/.
   locust:
     build: ./pruebas_rendimiento
     profiles: [pruebas]
-    networks: [red-interna]
     environment:
       LOCUST_HOST: http://gateway:8000
       LOCUST_EMAIL: ${ADMIN_EMAIL:-admin@inventarios.com}
@@ -251,8 +264,9 @@ services:
     volumes:
       - ./pruebas_rendimiento/resultados:/pruebas/resultados
     depends_on:
-      gateway: { condition: service_started }
+      - gateway
 
+# Volúmenes donde MySQL guarda los datos de cada base
 volumes:
   usuarios-data:
   compras-data:
@@ -261,7 +275,3 @@ volumes:
   inventarios-data:
   logistica-data:
   analitica-data:
-
-networks:
-  red-interna:
-    driver: bridge
