@@ -1,0 +1,115 @@
+# Deployment de la base de datos MySQL de analitica.
+# Incluye el ConfigMap con el init.sql (crea las tablas EVENTO_RECIBIDO e INDICADOR al arrancar)
+# y un volumen persistente (PVC) para que los datos sobrevivan a reinicios del pod.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: analitica-db-init
+data:
+  # Copia de ms-analitica/init.sql (si cambia ese archivo, hay que actualizar esta copia).
+  init.sql: |
+    CREATE DATABASE IF NOT EXISTS bd_analitica
+      CHARACTER SET utf8mb4
+      COLLATE utf8mb4_unicode_ci;
+
+    USE bd_analitica;
+
+    -- Eventos recibidos de los otros servicios (orden.recibida, movimiento.registrado, envio.creado, stock.bajo).
+    -- Además del payload JSON se guardan algunos campos en columnas para poder agrupar con SQL.
+    CREATE TABLE IF NOT EXISTS EVENTO_RECIBIDO (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        evento_id VARCHAR(100) NOT NULL UNIQUE,
+        tipo_evento VARCHAR(80) NOT NULL,
+        origen VARCHAR(40) NULL,
+        producto_id INT NULL,
+        bodega_id INT NULL,
+        bodega_origen_id INT NULL,
+        bodega_destino_id INT NULL,
+        cliente_id INT NULL,
+        cantidad INT NULL,
+        tipo_movimiento VARCHAR(40) NULL,
+        payload JSON NOT NULL,
+        recibido_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_evento_tipo_fecha (tipo_evento, recibido_en)
+    ) ENGINE=InnoDB;
+
+    -- Indicadores calculados a partir de los eventos: un valor por día (periodo) y por dimensión.
+    -- dimension = 'general' es el total; 'bodega', 'producto' o 'cliente' llevan su id en clave_dimension.
+    CREATE TABLE IF NOT EXISTS INDICADOR (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(80) NOT NULL,
+        dimension VARCHAR(20) NOT NULL DEFAULT 'general',
+        clave_dimension VARCHAR(40) NOT NULL DEFAULT '',
+        valor DECIMAL(14, 2) NOT NULL DEFAULT 0.00,
+        periodo_inicio DATE NOT NULL,
+        periodo_fin DATE NOT NULL,
+        calculado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT uk_indicador UNIQUE (nombre, dimension, clave_dimension, periodo_inicio)
+    ) ENGINE=InnoDB;
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: analitica-db-datos
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analitica-db
+  labels:
+    app: analitica-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: analitica-db
+  strategy:
+    type: Recreate          # una BD con volumen: no dos pods a la vez sobre el mismo disco
+  template:
+    metadata:
+      labels:
+        app: analitica-db
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          args: ["--mysql-native-password=ON"]
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: DB_ROOT_PASSWORD
+          volumeMounts:
+            - name: datos
+              mountPath: /var/lib/mysql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD --silent"]
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 20
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD --silent"]
+            initialDelaySeconds: 40
+            periodSeconds: 10
+      volumes:
+        - name: datos
+          persistentVolumeClaim:
+            claimName: analitica-db-datos
+        - name: init
+          configMap:
+            name: analitica-db-init
