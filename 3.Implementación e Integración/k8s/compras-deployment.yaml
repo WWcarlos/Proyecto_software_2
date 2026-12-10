@@ -1,0 +1,81 @@
+# Deployment del microservicio compras (Flask + gunicorn): ordenes y recepciones.
+# 2 replicas (RNF05). La imagen ms-compras:local se construye y se carga en minikube.
+# 1 worker y 8 hilos fijos en su Dockerfile, por eso no usa GUNICORN_* de config-comun.
+#
+# Crear ordenes consulta proveedores y productos. Registrar recepciones necesita inventarios
+# (y publica en analitica), que deben estar desplegados en el cluster.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compras
+  labels:
+    app: compras
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: compras
+  template:
+    metadata:
+      labels:
+        app: compras
+    spec:
+      containers:
+        - name: compras
+          image: ms-compras:local
+          imagePullPolicy: IfNotPresent     # usa la imagen local de minikube, no la descarga
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: DB_ROOT_PASSWORD
+            # $(DB_PASSWORD) lo sustituye Kubernetes con el valor del Secret
+            - name: DATABASE_URL
+              value: mysql+pymysql://root:$(DB_PASSWORD)@compras-db:3306/compras?charset=utf8mb4
+            - name: SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: SERVICE_TOKEN
+            - name: PROVEEDORES_URL
+              value: http://proveedores:8000
+            - name: PRODUCTOS_URL
+              value: http://productos:8000
+            - name: INVENTARIOS_URL
+              value: http://inventarios:8000
+            - name: ANALITICA_URL
+              value: http://analitica:8000
+          # El servicio espera a MySQL y crea las tablas antes de responder: startupProbe le da
+          # hasta 150 s para arrancar sin que livenessProbe lo reinicie.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

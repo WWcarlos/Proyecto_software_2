@@ -71,3 +71,36 @@ kubectl get pods -l app=productos
 ```bash
 kubectl delete -f .
 ```
+
+## Usuarios, Compras y Gateway
+
+Mismo patron que la plantilla (`*-deployment`, `*-service`, `*-db-*`), con estas diferencias:
+
+- `usuarios-db` y `compras-db` no llevan `init.sql`: cada servicio crea sus tablas al arrancar.
+- `usuarios` y `compras` se conectan con `DATABASE_URL`, armada con la contrasena del Secret.
+- `config.yaml` agrega `ADMIN_PASSWORD` para el administrador inicial.
+- `gateway` no tiene base de datos y es el unico Service expuesto (NodePort 30080).
+
+```bash
+# Construir y cargar las imagenes (desde esta carpeta)
+for s in usuarios compras gateway; do
+  docker build -t ms-$s:local ../ms-$s && minikube image load ms-$s:local
+done
+
+kubectl apply -f .
+kubectl get pods -w
+
+# Entrar al sistema por el gateway
+kubectl port-forward svc/gateway 8080:8000
+
+# En otra terminal
+curl -s localhost:8080/health
+curl -s -X POST localhost:8080/usuarios/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"admin@inventarios.com","password":"Admin12345!"}'
+```
+
+`kubectl apply -f .` aplica toda la carpeta, asi que tambien necesita cargadas las imagenes de
+`productos`, `proveedores` y `logistica`.
+
+Mientras `inventarios` y `analitica` no tengan manifiestos, las rutas `/inventarios` y `/analitica`
+del gateway responden 502 y `compras` no puede registrar recepciones.

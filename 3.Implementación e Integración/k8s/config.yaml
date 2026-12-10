@@ -24,3 +24,5 @@ stringData:
   DB_ROOT_PASSWORD: "clave"
   # secreto para firmar los JWT (lo usa ms-usuarios)
   JWT_SECRET: "cambiar-este-secreto-jwt-minimo-32-caracteres"
+  # contrasena del administrador inicial (la usa ms-usuarios)
+  ADMIN_PASSWORD: "Admin12345!"
