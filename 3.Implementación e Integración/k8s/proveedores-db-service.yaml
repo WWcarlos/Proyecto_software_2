@@ -1,0 +1,18 @@
+# Service de la base de datos MySQL de proveedores.
+# Da el nombre DNS "proveedores-db" dentro del cluster; el servicio proveedores
+# se conecta a ese nombre (DB_HOST=proveedores-db).
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: proveedores-db
+  labels:
+    app: proveedores-db
+spec:
+  type: ClusterIP
+  selector:
+    app: proveedores-db
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306

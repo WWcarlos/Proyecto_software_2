@@ -1,0 +1,97 @@
+# Deployment de la base de datos MySQL de proveedores.
+# Incluye el ConfigMap con el init.sql (crea tablas y datos de ejemplo al arrancar)
+# y un volumen persistente (PVC) para que los datos sobrevivan a reinicios del pod.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: proveedores-db-init
+data:
+  init.sql: |
+    CREATE DATABASE IF NOT EXISTS bd_proveedores
+      CHARACTER SET utf8mb4
+      COLLATE utf8mb4_unicode_ci;
+
+    USE bd_proveedores;
+
+    CREATE TABLE IF NOT EXISTS PROVEEDOR (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nit VARCHAR(30) NOT NULL UNIQUE,
+        razon_social VARCHAR(200) NOT NULL,
+        contacto_nombre VARCHAR(160) NULL,
+        email VARCHAR(160) NULL,
+        telefono VARCHAR(40) NULL,
+        direccion VARCHAR(300) NULL,
+        condiciones_pago VARCHAR(120) NULL,
+        plazo_entrega_dias INT NULL,
+        activo BOOLEAN NOT NULL DEFAULT TRUE
+    ) ENGINE=InnoDB;
+
+    INSERT INTO PROVEEDOR (nit, razon_social, contacto_nombre, condiciones_pago, plazo_entrega_dias, activo) VALUES
+        ('900123456-7', 'Empaques del Valle S.A.', 'Ana Ruiz', '30 dias', 5, TRUE),
+        ('800987654-3', 'Cartones Nacionales Ltda.', NULL, 'Contado', 2, TRUE);
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: proveedores-db-datos
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: proveedores-db
+  labels:
+    app: proveedores-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: proveedores-db
+  strategy:
+    type: Recreate          # una BD con volumen: no dos pods a la vez sobre el mismo disco
+  template:
+    metadata:
+      labels:
+        app: proveedores-db
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          args: ["--mysql-native-password=ON"]
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: DB_ROOT_PASSWORD
+          volumeMounts:
+            - name: datos
+              mountPath: /var/lib/mysql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD --silent"]
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 20
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD --silent"]
+            initialDelaySeconds: 40
+            periodSeconds: 10
+      volumes:
+        - name: datos
+          persistentVolumeClaim:
+            claimName: proveedores-db-datos
+        - name: init
+          configMap:
+            name: proveedores-db-init
