@@ -100,7 +100,45 @@ curl -s -X POST localhost:8080/usuarios/auth/login -H 'Content-Type: application
 ```
 
 `kubectl apply -f .` aplica toda la carpeta, asi que tambien necesita cargadas las imagenes de
-`productos`, `proveedores` y `logistica`.
+`productos`, `proveedores`, `logistica`, `inventarios` y `analitica`.
 
-Mientras `inventarios` y `analitica` no tengan manifiestos, las rutas `/inventarios` y `/analitica`
-del gateway responden 502 y `compras` no puede registrar recepciones.
+## Inventarios y Analitica
+
+Mismo patron que la plantilla (`*-deployment`, `*-service`, `*-db-*`), con estas diferencias:
+
+- `inventarios-db` y `analitica-db` llevan una copia de su `init.sql` en el ConfigMap `*-db-init`
+  (si cambia el `init.sql` del servicio, hay que actualizar esa copia).
+- `inventarios` tiene `VALIDAR_PRODUCTO=true`: antes de registrar un movimiento pregunta a `productos`
+  si el producto existe, y luego publica los eventos `movimiento.registrado` y `stock.bajo` en `analitica`.
+- `analitica` consulta a `inventarios` y `productos` para los reportes y el dashboard.
+
+```bash
+# Construir y cargar las imagenes (desde esta carpeta)
+for s in inventarios analitica; do
+  docker build -t ms-$s:local ../ms-$s && minikube image load ms-$s:local
+done
+
+kubectl apply -f .
+kubectl get pods -l app=inventarios
+kubectl get pods -l app=analitica
+```
+
+Para probar que estan conectados, con el `port-forward` del gateway y un token del login:
+```bash
+curl -s localhost:8080/inventarios/bodegas -H "Authorization: Bearer $TOKEN"
+curl -s localhost:8080/analitica/indicadores -H "Authorization: Bearer $TOKEN"
+```
+Al registrar una SALIDA en `/inventarios/movimientos`, el indicador `ROTACION_INVENTARIO` de analitica sube.
+
+### Escalado de inventarios (RNF05)
+
+Inventarios es el servicio de consulta de stock, el de mayor carga, y se escala por separado sin tocar
+los demas. El Service `inventarios` reparte las peticiones entre todas las replicas.
+
+```bash
+kubectl scale deployment/inventarios --replicas=4    # subir a 4 replicas
+kubectl get pods -l app=inventarios                  # ver las 4 en Running
+kubectl scale deployment/inventarios --replicas=2    # volver a las 2 del manifiesto
+```
+`kubectl scale` cambia las replicas mientras el cluster esta corriendo; si se vuelve a hacer
+`kubectl apply -f .`, se usan las del manifiesto (`replicas: 2`).
