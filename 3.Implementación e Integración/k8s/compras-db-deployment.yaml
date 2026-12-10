@@ -1,0 +1,65 @@
+# Deployment de la base de datos MySQL de compras.
+# No lleva init.sql: el servicio crea sus tablas al arrancar (SQLAlchemy). MySQL solo crea
+# la base vacia (MYSQL_DATABASE). Volumen persistente (PVC) para conservar los datos.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: compras-db-datos
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compras-db
+  labels:
+    app: compras-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: compras-db
+  strategy:
+    type: Recreate          # una BD con volumen: no dos pods a la vez sobre el mismo disco
+  template:
+    metadata:
+      labels:
+        app: compras-db
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          args: ["--mysql-native-password=ON"]
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: DB_ROOT_PASSWORD
+            - name: MYSQL_DATABASE
+              value: compras
+          volumeMounts:
+            - name: datos
+              mountPath: /var/lib/mysql
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD --silent"]
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 20
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD --silent"]
+            initialDelaySeconds: 40
+            periodSeconds: 10
+      volumes:
+        - name: datos
+          persistentVolumeClaim:
+            claimName: compras-db-datos

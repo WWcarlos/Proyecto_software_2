@@ -1,0 +1,18 @@
+# Service de la base de datos MySQL de compras.
+# Da el nombre DNS "compras-db" dentro del cluster; el servicio compras
+# se conecta a ese nombre (va dentro de DATABASE_URL).
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: compras-db
+  labels:
+    app: compras-db
+spec:
+  type: ClusterIP
+  selector:
+    app: compras-db
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306

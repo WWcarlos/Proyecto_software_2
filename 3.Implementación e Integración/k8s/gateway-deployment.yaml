@@ -1,0 +1,68 @@
+# Deployment del API Gateway: unico punto de entrada, valida el JWT y enruta por prefijo.
+# 2 replicas (RNF05). La imagen ms-gateway:local se construye y se carga en minikube.
+# No tiene base de datos. Usa los hilos por defecto de su Dockerfile (igual que en Compose).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels:
+    app: gateway
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      containers:
+        - name: gateway
+          image: ms-gateway:local
+          imagePullPolicy: IfNotPresent     # usa la imagen local de minikube, no la descarga
+          ports:
+            - containerPort: 8000
+          env:
+            - name: SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: SERVICE_TOKEN
+            # direccion de cada servicio por su nombre DNS en el cluster
+            - name: USUARIOS_URL
+              value: http://usuarios:8000
+            - name: COMPRAS_URL
+              value: http://compras:8000
+            - name: PRODUCTOS_URL
+              value: http://productos:8000
+            - name: PROVEEDORES_URL
+              value: http://proveedores:8000
+            - name: INVENTARIOS_URL
+              value: http://inventarios:8000
+            - name: LOGISTICA_URL
+              value: http://logistica:8000
+            - name: ANALITICA_URL
+              value: http://analitica:8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
