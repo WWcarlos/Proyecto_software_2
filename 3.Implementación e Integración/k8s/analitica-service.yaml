@@ -1,0 +1,18 @@
+# Service del microservicio analitica.
+# ClusterIP: lo alcanzan el gateway y otros servicios por el nombre "analitica".
+# No se expone al exterior; en el sistema completo todo entra por el gateway.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analitica
+  labels:
+    app: analitica
+spec:
+  type: ClusterIP
+  selector:
+    app: analitica
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

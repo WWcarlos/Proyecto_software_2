@@ -1,0 +1,75 @@
+# Deployment del microservicio analitica (Flask + gunicorn).
+# 2 replicas (escalable: kubectl scale deployment/analitica --replicas=N, ver RNF05).
+# La imagen ms-analitica:local se construye y se carga en minikube (ver k8s/README.md).
+#
+# Analitica recibe los eventos de inventarios, compras y logistica (POST /eventos) y, para los
+# reportes y el dashboard, consulta a inventarios y productos. Esas consultas solo funcionan cuando
+# esos servicios tambien esten desplegados en el cluster. El servicio levanta y responde igual.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analitica
+  labels:
+    app: analitica
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: analitica
+  template:
+    metadata:
+      labels:
+        app: analitica
+    spec:
+      containers:
+        - name: analitica
+          image: ms-analitica:local
+          imagePullPolicy: IfNotPresent     # usa la imagen local de minikube, no la descarga
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DB_HOST
+              value: analitica-db
+            - name: DB_NAME
+              value: bd_analitica
+            # los reportes y el dashboard consultan saldos en inventarios y precios en productos
+            - name: INVENTARIOS_URL
+              value: http://inventarios:8000
+            - name: PRODUCTOS_URL
+              value: http://productos:8000
+            # token de servicio (la app lo lee de la variable "token")
+            - name: token
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: SERVICE_TOKEN
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: DB_ROOT_PASSWORD
+          envFrom:
+            - configMapRef:
+                name: config-comun          # DB_PORT, DB_USER, GUNICORN_WORKERS, GUNICORN_THREADS
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

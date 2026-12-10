@@ -1,0 +1,18 @@
+# Service del microservicio inventarios.
+# ClusterIP: lo alcanzan el gateway y otros servicios por el nombre "inventarios".
+# No se expone al exterior; en el sistema completo todo entra por el gateway.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventarios
+  labels:
+    app: inventarios
+spec:
+  type: ClusterIP
+  selector:
+    app: inventarios
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

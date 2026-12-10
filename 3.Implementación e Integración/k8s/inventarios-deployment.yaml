@@ -1,0 +1,78 @@
+# Deployment del microservicio inventarios (Flask + gunicorn).
+# 2 replicas (escalable: kubectl scale deployment/inventarios --replicas=N, ver RNF05).
+# La imagen ms-inventarios:local se construye y se carga en minikube (ver k8s/README.md).
+#
+# Inventarios valida que el producto exista en productos y publica eventos en analitica
+# (movimiento.registrado y stock.bajo). Esas llamadas solo funcionan cuando esos servicios
+# tambien esten desplegados en el cluster. El servicio levanta y responde igual.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventarios
+  labels:
+    app: inventarios
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: inventarios
+  template:
+    metadata:
+      labels:
+        app: inventarios
+    spec:
+      containers:
+        - name: inventarios
+          image: ms-inventarios:local
+          imagePullPolicy: IfNotPresent     # usa la imagen local de minikube, no la descarga
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DB_HOST
+              value: inventarios-db
+            - name: DB_NAME
+              value: bd_inventarios
+            # antes de registrar un movimiento, comprueba que el producto exista en productos
+            - name: VALIDAR_PRODUCTO
+              value: "true"
+            - name: PRODUCTOS_URL
+              value: http://productos:8000
+            # publica los eventos movimiento.registrado y stock.bajo en analitica
+            - name: ANALITICA_URL
+              value: http://analitica:8000
+            # token de servicio (la app lo lee de la variable "token")
+            - name: token
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: SERVICE_TOKEN
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: DB_ROOT_PASSWORD
+          envFrom:
+            - configMapRef:
+                name: config-comun          # DB_PORT, DB_USER, GUNICORN_WORKERS, GUNICORN_THREADS
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
