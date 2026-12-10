@@ -114,6 +114,14 @@ def ejecutar(prueba, host, salida, duracion_forzada):
     return subprocess.run(comando, cwd=AQUI).returncode
 
 
+def _ms(valor):
+    # Locust escribe "N/A" en los percentiles cuando la prueba no alcanzó a hacer ninguna petición
+    try:
+        return int(float(valor))
+    except ValueError:
+        return 0
+
+
 def leer_agregado(salida, pid):
     ruta = salida / f"{pid}_stats.csv"
     if not ruta.exists():
@@ -128,10 +136,10 @@ def leer_agregado(salida, pid):
                     "fallos": fallos,
                     "fallos_pct": round(100 * fallos / total, 2) if total else 100.0,
                     "rps": round(float(fila["Requests/s"]), 1),
-                    "mediana_ms": int(float(fila["50%"])),
-                    "p95_ms": int(float(fila["95%"])),
-                    "p99_ms": int(float(fila["99%"])),
-                    "max_ms": int(float(fila["Max Response Time"])),
+                    "mediana_ms": _ms(fila["50%"]),
+                    "p95_ms": _ms(fila["95%"]),
+                    "p99_ms": _ms(fila["99%"]),
+                    "max_ms": _ms(fila["Max Response Time"]),
                 }
     return None
 
