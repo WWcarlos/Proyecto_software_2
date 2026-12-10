@@ -80,13 +80,15 @@ También: `POST /usuarios/auth/logout` (cierra la sesión) y `PUT /usuarios/auth
 - **Analítica:** indicadores diarios por dimensión (`/indicadores`, serie en `/indicadores/{nombre}`), reporte de
   inventario JSON/CSV, existencias, valorización, rotación (mayor y menor) y `/dashboard`.
 
-## Escalar un servicio
-Ningún contenedor tiene nombre fijo, así que se pueden levantar réplicas de los servicios internos, por ejemplo:
-```bash
-docker compose up -d --scale inventarios=3
-```
-Workers e hilos de gunicorn se ajustan con `GUNICORN_WORKERS` y `GUNICORN_THREADS` en el `.env`
-(Usuarios y Compras usan 1 worker con 8 hilos porque al arrancar crean las tablas y los datos iniciales).
+## Nombres de los contenedores y escalado
+Cada contenedor tiene el nombre de su servicio (`gateway`, `usuarios`, `usuarios-db`, `inventarios`, …), así que se
+pueden usar directamente, por ejemplo `docker logs inventarios`. Locust no tiene nombre fijo porque se crea y se borra
+en cada corrida.
+
+Por tener nombre fijo, Docker Compose no puede crear réplicas (`--scale`); el escalado horizontal de los servicios se
+hace con réplicas en Kubernetes. En Compose, la capacidad de cada servicio se ajusta con los workers e hilos de gunicorn
+(`GUNICORN_WORKERS` y `GUNICORN_THREADS` en el `.env`; Usuarios y Compras usan 1 worker con 8 hilos porque al arrancar
+crean las tablas y los datos iniciales).
 
 ## Estructura
 ```
@@ -111,5 +113,5 @@ pruebas_rendimiento/   pruebas con Locust, 15 por integrante, y su Dockerfile (v
 - **Requisitos que faltaban:** baja de productos, CRUD de categorías, precio y proveedores del producto, logout,
   cambio y recuperación de contraseña, permisos por rol en todos los servicios, devoluciones de cliente y a proveedor,
   gestión de bodegas, reportes de existencias, valorización y rotación, y dashboard.
-- **Dockerfiles uniformes** con workers e hilos configurables; `debug=True` desactivado; sin `container_name`.
+- **Dockerfiles uniformes** con workers e hilos configurables; `debug=True` desactivado.
 - **Locust en su propio contenedor** (servicio `locust`, perfil `pruebas`) y preparación de datos corregida (P43 fallaba por stock).
