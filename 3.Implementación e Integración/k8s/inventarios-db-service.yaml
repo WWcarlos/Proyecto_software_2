@@ -1,0 +1,18 @@
+# Service de la base de datos MySQL de inventarios.
+# Da el nombre DNS "inventarios-db" dentro del cluster; el servicio inventarios
+# se conecta a ese nombre (DB_HOST=inventarios-db).
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventarios-db
+  labels:
+    app: inventarios-db
+spec:
+  type: ClusterIP
+  selector:
+    app: inventarios-db
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
