@@ -1,5 +1,6 @@
 # Deployment del API Gateway: unico punto de entrada, valida el JWT y enruta por prefijo.
-# 2 replicas (RNF05). La imagen ms-gateway:local se construye y se carga en minikube.
+# 3 replicas y hasta 1 CPU por replica: todas las peticiones pasan por aqui (RNF05).
+# La imagen ms-gateway:local se construye y se carga en minikube.
 # No tiene base de datos. Usa los hilos por defecto de su Dockerfile (igual que en Compose).
 ---
 apiVersion: apps/v1
@@ -9,7 +10,7 @@ metadata:
   labels:
     app: gateway
 spec:
-  replicas: 2
+  replicas: 3
   selector:
     matchLabels:
       app: gateway
@@ -59,10 +60,12 @@ spec:
               port: 8000
             initialDelaySeconds: 20
             periodSeconds: 10
+            timeoutSeconds: 5               # con carga, /health puede tardar mas de 1 s (el valor por defecto)
+            failureThreshold: 6             # solo reinicia si /health no responde durante 1 minuto (6 x 10 s)
           resources:
             requests:
-              cpu: 50m
+              cpu: 200m
               memory: 64Mi
             limits:
-              cpu: 500m
+              cpu: 1
               memory: 256Mi

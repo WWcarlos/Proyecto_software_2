@@ -495,7 +495,11 @@ def consultar_movimientos():
         sql += " AND fecha <= %s"
         params.append(hasta)
 
-    sql += " ORDER BY fecha DESC, id DESC"
+    # Paginación: sin ella la respuesta crece con cada movimiento y, con mucha carga, el gateway se queda sin memoria.
+    page = max(request.args.get("page", default=1, type=int), 1)
+    size = min(max(request.args.get("size", default=50, type=int), 1), 100)
+    sql += " ORDER BY fecha DESC, id DESC LIMIT %s OFFSET %s"
+    params.extend([size, (page - 1) * size])
 
     db = get_db()
     cur = db.cursor(dictionary=True)

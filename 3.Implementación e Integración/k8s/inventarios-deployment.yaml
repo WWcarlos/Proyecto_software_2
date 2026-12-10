@@ -1,5 +1,6 @@
 # Deployment del microservicio inventarios (Flask + gunicorn).
-# 2 replicas (escalable: kubectl scale deployment/inventarios --replicas=N, ver RNF05).
+# 3 replicas y hasta 1 CPU por replica: es el servicio de consulta de stock, el de mayor carga.
+# Escalable: kubectl scale deployment/inventarios --replicas=N (ver RNF05).
 # La imagen ms-inventarios:local se construye y se carga en minikube (ver k8s/README.md).
 #
 # Inventarios valida que el producto exista en productos y publica eventos en analitica
@@ -13,7 +14,7 @@ metadata:
   labels:
     app: inventarios
 spec:
-  replicas: 2
+  replicas: 3
   selector:
     matchLabels:
       app: inventarios
@@ -69,10 +70,12 @@ spec:
               port: 8000
             initialDelaySeconds: 20
             periodSeconds: 10
+            timeoutSeconds: 5               # con carga, /health puede tardar mas de 1 s (el valor por defecto)
+            failureThreshold: 6             # solo reinicia si /health no responde durante 1 minuto (6 x 10 s)
           resources:
             requests:
-              cpu: 50m
+              cpu: 100m
               memory: 64Mi
             limits:
-              cpu: 500m
+              cpu: 1
               memory: 256Mi

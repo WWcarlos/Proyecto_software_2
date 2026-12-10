@@ -3,104 +3,114 @@
 Manifiestos de Kubernetes del Sistema de Gestion de Inventarios.
 Docker Compose se mantiene para desarrollo local; Kubernetes es la orquestacion de la Entrega 4 (RNF04).
 
-## Plantilla de referencia: servicio `productos`
+## Archivos
 
-Esta carpeta contiene **un servicio completo y funcional** (`productos` + su base de datos MySQL)
-como patron para que cada integrante replique los suyos. Un archivo por objeto de Kubernetes
-(deployment y service por separado), igual que el estilo visto en clase.
+Cada microservicio tiene sus propios archivos, un objeto de Kubernetes por archivo (deployment y service por
+separado), igual que el estilo visto en clase:
 
 | Archivo | Objeto | Para que sirve |
 |---|---|---|
-| `config.yaml` | ConfigMap + Secret | Configuracion y secretos comunes (token, contrasenas, JWT). Se aplica una vez; lo usan todos. |
-| `productos-db-deployment.yaml` | ConfigMap + PVC + Deployment | Base de datos MySQL: el init.sql, el volumen persistente y el pod de MySQL. |
-| `productos-db-service.yaml` | Service | Nombre DNS `productos-db` para que el servicio se conecte a la BD. |
-| `productos-deployment.yaml` | Deployment | El microservicio Flask (2 replicas). |
-| `productos-service.yaml` | Service | Nombre DNS `productos` (ClusterIP) para el gateway y otros servicios. |
+| `config.yaml` | ConfigMap + Secret | Configuracion y secretos comunes (token, contrasenas, JWT). Lo usan todos. |
+| `<servicio>-deployment.yaml` | Deployment | El microservicio Flask con sus replicas, variables y recursos. |
+| `<servicio>-service.yaml` | Service | Nombre DNS `<servicio>` (ClusterIP) para el gateway y los otros servicios. |
+| `<servicio>-db-deployment.yaml` | ConfigMap + PVC + Deployment | Base de datos MySQL: el init.sql (si tiene), el volumen persistente y el pod. |
+| `<servicio>-db-service.yaml` | Service | Nombre DNS `<servicio>-db` para que el servicio se conecte a su BD. |
 
-## Como replicar para otro servicio
+Servicios: `gateway` (sin BD), `usuarios`, `compras`, `productos`, `proveedores`, `inventarios`, `logistica`
+y `analitica`.
 
-1. Copia los 4 archivos `productos-*` y cambia `productos` por el nombre del servicio
-   (`proveedores`, `logistica`, `inventarios`, ...) en nombres, labels y selectores.
-2. En `*-db-deployment.yaml`, pega el `init.sql` del servicio dentro del ConfigMap `*-db-init`
-   y ajusta `DB_NAME`.
-3. En `*-deployment.yaml`, ajusta las variables (`DB_NAME`, URLs a otros servicios, etc.)
-   segun el `docker-compose.yml` de ese servicio.
-4. `config.yaml` ya sirve para todos; no hay que duplicarlo.
-
-## Levantar (minikube)
+## Levantar todo
 
 ```bash
 # 1) Arrancar el cluster
 minikube start
 
-# 2) Construir la imagen en el host y cargarla en minikube
+# 2) Construir las imagenes en el host y cargarlas en minikube (desde esta carpeta)
 #    (minikube usa containerd: NO uses "docker build" dentro de minikube docker-env)
-docker build -t ms-productos:local ../ms-productos
-minikube image load ms-productos:local
-
-# 3) Aplicar los manifiestos (toda la carpeta de una vez)
-kubectl apply -f .
-
-# 4) Ver que todo quede Running
-kubectl get pods -w
-```
-
-## Probar
-
-```bash
-# Reenviar el puerto del servicio al host
-kubectl port-forward svc/productos 8000:8000
-
-# En otra terminal (productos exige X-Service-Token, igual que detras del gateway)
-curl -s localhost:8000/health
-curl -s localhost:8000/ -H "X-Service-Token: mi-token-super-secreto"
-```
-
-En el sistema completo, productos NO se expone directamente: entra por el gateway.
-Este `port-forward` es solo para probar la plantilla de forma aislada.
-
-## Escalado (RNF05)
-
-```bash
-kubectl scale deployment/productos --replicas=4
-kubectl get pods -l app=productos
-```
-
-## Bajar todo
-
-```bash
-kubectl delete -f .
-```
-
-## Usuarios, Compras y Gateway
-
-Mismo patron que la plantilla (`*-deployment`, `*-service`, `*-db-*`), con estas diferencias:
-
-- `usuarios-db` y `compras-db` no llevan `init.sql`: cada servicio crea sus tablas al arrancar.
-- `usuarios` y `compras` se conectan con `DATABASE_URL`, armada con la contrasena del Secret.
-- `config.yaml` agrega `ADMIN_PASSWORD` para el administrador inicial.
-- `gateway` no tiene base de datos y es el unico Service expuesto (NodePort 30080).
-
-```bash
-# Construir y cargar las imagenes (desde esta carpeta)
-for s in usuarios compras gateway; do
+for s in gateway usuarios compras productos proveedores inventarios logistica analitica; do
   docker build -t ms-$s:local ../ms-$s && minikube image load ms-$s:local
 done
 
+# 3) Aplicar todos los manifiestos de una vez
 kubectl apply -f .
-kubectl get pods -w
 
-# Entrar al sistema por el gateway
+# 4) Esperar a que todo quede Running (usuarios y compras pueden reiniciarse 1 o 2 veces mientras arranca su BD)
+kubectl get pods -w
+```
+
+## Probar por el gateway
+
+El gateway es el unico Service expuesto (NodePort 30080); los demas solo se alcanzan dentro del cluster.
+
+```bash
 kubectl port-forward svc/gateway 8080:8000
 
 # En otra terminal
 curl -s localhost:8080/health
 curl -s -X POST localhost:8080/usuarios/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"admin@inventarios.com","password":"Admin12345!"}'
+
+# Con el access_token del login
+curl -s localhost:8080/inventarios/bodegas -H "Authorization: Bearer $TOKEN"
+curl -s localhost:8080/analitica/indicadores -H "Authorization: Bearer $TOKEN"
 ```
+Al registrar una SALIDA en `/inventarios/movimientos`, el indicador `ROTACION_INVENTARIO` de analitica sube.
 
-`kubectl apply -f .` aplica toda la carpeta, asi que tambien necesita cargadas las imagenes de
-`productos`, `proveedores` y `logistica`.
+## Detalles por servicio
 
-Mientras `inventarios` y `analitica` no tengan manifiestos, las rutas `/inventarios` y `/analitica`
-del gateway responden 502 y `compras` no puede registrar recepciones.
+Todos siguen el mismo patron, con estas diferencias:
+
+- `gateway` no tiene base de datos y es el unico Service tipo NodePort.
+- `usuarios-db` y `compras-db` no llevan `init.sql`: cada servicio crea sus tablas al arrancar.
+  `usuarios` y `compras` se conectan con `DATABASE_URL`, armada con la contrasena del Secret.
+- `config.yaml` incluye `ADMIN_PASSWORD` para el administrador inicial (lo usa `usuarios`).
+- Las demas BD llevan una copia de su `init.sql` en el ConfigMap `<servicio>-db-init`
+  (si cambia el `init.sql` del servicio, hay que actualizar esa copia).
+- `inventarios` tiene `VALIDAR_PRODUCTO=true`: antes de registrar un movimiento pregunta a `productos`
+  si el producto existe, y luego publica los eventos `movimiento.registrado` y `stock.bajo` en `analitica`.
+- `analitica` consulta a `inventarios` y `productos` para los reportes y el dashboard.
+- `logistica` usa `INVENTARIOS_MODE=http` para descontar el stock en `inventarios` y publica `envio.creado`.
+
+## Escalado (RNF05)
+
+Cada servicio se escala por separado sin tocar los demas; su Service reparte las peticiones entre todas las
+replicas. Ejemplo con inventarios, el servicio de consulta de stock:
+
+```bash
+kubectl scale deployment/inventarios --replicas=4    # subir a 4 replicas
+kubectl get pods -l app=inventarios                  # ver las 4 en Running
+kubectl scale deployment/inventarios --replicas=3    # volver a las 3 del manifiesto
+```
+`kubectl scale` cambia las replicas mientras el cluster esta corriendo; si se vuelve a hacer
+`kubectl apply -f .`, se usan las del manifiesto.
+
+## Distribucion de recursos
+
+Al principio todos los microservicios tenian lo mismo (2 replicas, CPU 50m pedida / 500m de limite). En las
+pruebas de carga pico y estres (Locust) el gateway llegaba a su limite de CPU, `/health` tardaba mas de 1 s y
+la `livenessProbe` (que por defecto espera 1 s) lo reiniciaba: las 2 replicas a la vez, y el sistema dejaba de
+responder unos segundos. Por eso se repartio segun la carga de cada servicio:
+
+| Servicio | Replicas | CPU pedida / limite | Por que |
+|---|---|---|---|
+| gateway | 3 | 200m / 1 | todas las peticiones pasan por el |
+| inventarios | 3 | 100m / 1 | consulta de stock, el de mayor carga (RNF05) |
+| analitica | 2 | 100m / 1 | reportes y dashboard pesados |
+| usuarios | 2 | 50m / 1 | el login (bcrypt) gasta mucha CPU |
+| compras, productos, proveedores, logistica | 2 | 50m / 500m | reciben menos carga |
+| bases de datos | 1 | sin limites | para no frenar las consultas |
+
+- La memoria es igual para todos (64Mi pedida / 256Mi de limite).
+- Todos los microservicios tienen `timeoutSeconds: 5` y `failureThreshold: 6` en la `livenessProbe`: con carga,
+  `/health` puede tardar mas de 1 s y eso no significa que el servicio este colgado. Solo se reinicia si `/health`
+  no responde durante 1 minuto seguido (6 intentos cada 10 s).
+- `GET /inventarios/movimientos` esta paginado (`page`, `size`; 50 por defecto, maximo 100). Sin paginar devolvia
+  todos los movimientos y, con 300 usuarios, el gateway pasaba su limite de 256Mi y Kubernetes lo mataba (OOMKilled).
+- Lo pedido (`requests`) suma 1,6 nucleos en total, asi que el sistema arranca aunque minikube tenga solo 4 CPU;
+  los limites son solo topes.
+
+## Bajar todo
+
+```bash
+kubectl delete -f .     # borra todo, incluidos los volumenes (PVC) con los datos
+```

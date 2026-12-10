@@ -59,6 +59,8 @@ spec:
               port: 8000
             initialDelaySeconds: 20
             periodSeconds: 10
+            timeoutSeconds: 5               # con carga, /health puede tardar mas de 1 s (el valor por defecto)
+            failureThreshold: 6             # solo reinicia si /health no responde durante 1 minuto (6 x 10 s)
           resources:
             requests:
               cpu: 50m
