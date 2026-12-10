@@ -1,0 +1,26 @@
+# Configuracion compartida por todos los microservicios.
+# ConfigMap: valores NO sensibles.  Secret: credenciales y tokens.
+# Se aplica una sola vez; todos los servicios lo referencian.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-comun
+data:
+  GUNICORN_WORKERS: "2"
+  GUNICORN_THREADS: "4"
+  DB_PORT: "3306"
+  DB_USER: "root"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: secretos-comun
+type: Opaque
+stringData:
+  # token de servicio entre microservicios (la variable que leen los ms-* se llama "token")
+  SERVICE_TOKEN: "mi-token-super-secreto"
+  # contrasena root de las bases de datos MySQL
+  DB_ROOT_PASSWORD: "clave"
+  # secreto para firmar los JWT (lo usa ms-usuarios)
+  JWT_SECRET: "cambiar-este-secreto-jwt-minimo-32-caracteres"

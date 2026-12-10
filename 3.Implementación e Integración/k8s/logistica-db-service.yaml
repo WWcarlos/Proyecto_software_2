@@ -1,0 +1,18 @@
+# Service de la base de datos MySQL de logistica.
+# Da el nombre DNS "logistica-db" dentro del cluster; el servicio logistica
+# se conecta a ese nombre (DB_HOST=logistica-db).
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: logistica-db
+  labels:
+    app: logistica-db
+spec:
+  type: ClusterIP
+  selector:
+    app: logistica-db
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
