@@ -17,11 +17,19 @@ docker compose run --rm locust                                     # ver las 45 
 docker compose run --rm locust --integrante 1 --rapido             # las 15 del integrante 1, 30 s cada una (comprobar)
 docker compose run --rm locust --integrante 1                      # las 15 completas del integrante 1 (~40 min)
 docker compose run --rm locust --solo P02 P10                      # solo algunas
-docker compose run --rm locust --integrante 1 --etiqueta antes     # guarda en resultados/antes/ (luego "despues")
+docker compose run --rm locust --integrante 1 --etiqueta Carlos/entrega4   # guarda en resultados/Carlos/entrega4/
 ```
-Los resultados quedan en esta carpeta, en `resultados/<etiqueta>/`: `Pxx.html` (gráficas), `Pxx_stats.csv`,
-`resumen.md` y `resumen.csv`. La etiqueta por defecto es `integrante1`, `integrante2`, `integrante3` o `todas`.
-Los resultados no se suben a GitHub (están en el `.gitignore`); la carpeta `resultados/` sí, para que exista al clonar.
+Los resultados quedan en `resultados/<etiqueta>/`: `Pxx.html` (gráficas), `Pxx_stats.csv`, `resumen.md` y
+`resumen.csv`. Se suben a GitHub, organizados igual para los tres integrantes, para poder comparar las entregas:
+```
+resultados/
+├── Carlos/   entrega3/ (P01–P15)   entrega4/
+├── Miguel/   entrega3/ (P16–P30)   entrega4/
+└── Samuel/   entrega3/ (P31–P45)   entrega4/
+```
+`entrega3` son las pruebas con Docker Compose; `entrega4` las de Kubernetes con los recursos ajustados.
+Usa siempre `--etiqueta <Nombre>/<entrega>`; las corridas de prueba (`--rapido`) sin etiqueta
+quedan en `resultados/integranteN/` y no se suben (bórralas antes del commit).
 
 **Importante:**
 - Si el sistema ya estaba levantado con una versión anterior y cambió algún `init.sql`, hay que recrear las bases de
@@ -29,6 +37,21 @@ Los resultados no se suben a GitHub (están en el `.gitignore`); la carpeta `res
 - Locust inicia sesión con `ADMIN_EMAIL` y `ADMIN_PASSWORD` del `.env`.
 - En Linux, el contenedor escribe los resultados con el usuario de uid 1000 (el usuario normal en la mayoría de
   equipos). Si tu usuario tiene otro uid y aparece `Permission denied`, ejecuta `chmod a+w resultados`.
+
+### Contra Kubernetes (minikube) · Entrega 4
+Con el sistema desplegado en minikube (ver `k8s/README.md`), el gateway queda en el NodePort 30080 de la IP de
+minikube. El contenedor de Locust se conecta a la red `minikube` para llegar a esa IP. Desde la carpeta de la
+implementación:
+```bash
+docker compose build locust          # construye la imagen de Locust (solo la primera vez)
+minikube ip                          # normalmente 192.168.49.2
+curl -s http://$(minikube ip):30080/health
+
+docker run --rm --network minikube -v "$PWD/pruebas_rendimiento/resultados:/pruebas/resultados" \
+  3implementacineintegracin-locust --host http://$(minikube ip):30080 --integrante 2 --etiqueta Miguel/entrega4
+```
+Los argumentos después del nombre de la imagen son los mismos de `ejecutar_pruebas.py` (`--rapido`, `--solo`, ...).
+Conviene bajar el Docker Compose mientras tanto (`docker compose down`) para que no compita por la CPU.
 
 ### Alternativa: sin Docker, con Python en tu máquina
 ```bash
@@ -115,6 +138,6 @@ con un mensaje claro (suele significar que el sistema no está levantado).
 Las pruebas de escritura crean datos con identificadores únicos (SKU, NIT, correos `loc-...@example.com`); tras varias
 ejecuciones la base crece. Para volver a empezar de cero: `docker compose down -v`.
 
-## Para la comparación antes / después (Entrega 4)
-Los workers y los hilos de gunicorn se cambian en el `.env` (`GUNICORN_WORKERS`, `GUNICORN_THREADS`):
-ejecuta con `--etiqueta antes`, cambia el valor, reconstruye (`docker compose up --build`) y ejecuta con `--etiqueta despues`.
+## Comparación entre entregas
+Compara el `resumen.md` de `entrega3` (Docker Compose) con el de `entrega4` (Kubernetes con los recursos ajustados:
+más réplicas y CPU para el gateway e inventarios, y `livenessProbe` con `timeoutSeconds: 5`; ver `k8s/`).
