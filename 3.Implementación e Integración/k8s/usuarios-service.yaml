@@ -1,0 +1,18 @@
+# Service del microservicio usuarios.
+# ClusterIP: lo alcanza el gateway por el nombre "usuarios".
+# No se expone al exterior; en el sistema completo todo entra por el gateway.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: usuarios
+  labels:
+    app: usuarios
+spec:
+  type: ClusterIP
+  selector:
+    app: usuarios
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
