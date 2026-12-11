@@ -31,7 +31,10 @@ app = Flask(__name__)
 app.json.ensure_ascii = False
 app.json.sort_keys = False
 
-http = httpx.Client(timeout=httpx.Timeout(float(os.getenv("HTTP_TIMEOUT_SEGUNDOS", "30"))))
+http = httpx.Client(
+    timeout=httpx.Timeout(float(os.getenv("HTTP_TIMEOUT_SEGUNDOS", "30"))),
+    limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=1),
+)
 
 
 def error(status: int, codigo: str, mensaje: str):
