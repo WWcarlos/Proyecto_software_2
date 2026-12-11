@@ -1,0 +1,3 @@
+integrante,id,escenario,tipo,usuarios,peticiones,fallos,fallos_pct,rps,mediana_ms,p95_ms,p99_ms,max_ms,cumple
+1,P09,Gateway con token: lecturas a 4 servicios,Carga pico,150,4382,0,0.0,150.8,350,780,960,1095,SÍ
+1,P11,Consulta de órdenes con carga pico,Carga pico,100,2532,0,0.0,87.3,44,190,300,450,SÍ
