@@ -1,5 +1,6 @@
 # Deployment del microservicio productos (Flask + gunicorn).
-# 2 replicas (escalable: kubectl scale deployment/productos --replicas=N, ver RNF05).
+# 3 replicas y hasta 1 CPU por replica (optimizacion Entrega 4: mas capacidad bajo carga).
+# Escalable: kubectl scale deployment/productos --replicas=N (ver RNF05).
 # La imagen ms-productos:local se construye y se carga en minikube (ver k8s/README.md).
 ---
 apiVersion: apps/v1
@@ -9,7 +10,7 @@ metadata:
   labels:
     app: productos
 spec:
-  replicas: 2
+  replicas: 3
   selector:
     matchLabels:
       app: productos
@@ -63,8 +64,8 @@ spec:
             failureThreshold: 6             # solo reinicia si /health no responde durante 1 minuto (6 x 10 s)
           resources:
             requests:
-              cpu: 50m
+              cpu: 100m
               memory: 64Mi
             limits:
-              cpu: 500m
+              cpu: 1
               memory: 256Mi
