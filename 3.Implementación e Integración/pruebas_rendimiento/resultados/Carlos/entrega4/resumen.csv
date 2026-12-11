@@ -1,3 +1,16 @@
 integrante,id,escenario,tipo,usuarios,peticiones,fallos,fallos_pct,rps,mediana_ms,p95_ms,p99_ms,max_ms,cumple
-1,P09,Gateway con token: lecturas a 4 servicios,Carga pico,150,4382,0,0.0,150.8,350,780,960,1095,SÍ
-1,P11,Consulta de órdenes con carga pico,Carga pico,100,2532,0,0.0,87.3,44,190,300,450,SÍ
+1,P01,"Gateway: salud, rechazo sin token y ruta inexistente",Carga normal,30,6935,0,0.0,58.2,1,2,2,20,SÍ
+1,P02,Inicio de sesión (Usuarios),Carga normal,10,741,0,0.0,6.2,480,1100,1300,1394,SÍ
+1,P03,Validación de sesión (/auth/validar),Carga normal,20,2316,0,0.0,19.4,12,16,21,32,SÍ
+1,P04,"Consulta de usuarios, roles y permisos",Carga normal,20,2287,0,0.0,19.2,21,62,87,146,SÍ
+1,P05,Consulta de órdenes de compra,Carga normal,20,2313,0,0.0,19.4,21,35,55,72,SÍ
+1,P06,Creación de órdenes de compra,Carga normal,20,2213,0,0.0,18.6,50,69,79,114,SÍ
+1,P07,Flujo de compra extremo a extremo,Carga normal,20,8048,0,0.0,44.9,48,150,170,230,SÍ
+1,P08,Creación de usuarios (bcrypt + escritura),Carga normal,10,537,0,0.0,4.5,610,1400,1600,1812,SÍ
+1,P09,Gateway con token: lecturas a 4 servicios,Carga pico,150,23191,0,0.0,129.2,600,1100,1400,1842,SÍ
+1,P10,Inicio de sesión con carga pico,Carga pico,50,739,0,0.0,6.2,6300,10000,11000,12671,NO
+1,P11,Consulta de órdenes con carga pico,Carga pico,100,16675,1,0.01,93.0,47,140,220,399,SÍ
+1,P12,Crear y cancelar órdenes con carga pico,Carga pico,60,17815,3,0.02,99.3,86,220,310,478,SÍ
+1,P13,Flujo de compra con carga pico,Carga pico,50,14749,1,0.01,82.2,160,620,800,1348,SÍ
+1,P14,Estrés de inicio de sesión,Estrés,200,1249,123,9.85,7.0,22000,52000,71000,75266,NO
+1,P15,Estrés del flujo de compra,Estrés,100,21152,4,0.02,88.3,700,1400,1600,2213,SÍ

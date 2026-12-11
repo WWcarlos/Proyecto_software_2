@@ -1,1 +1,4 @@
 Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,POST /usuarios/auth/login,"ConnectionResetError(104, 'Connection reset by peer')",4,2026-12-11T18:05:52Z,2026-12-11T18:05:52Z
+POST,POST /usuarios/auth/login,HTTPError('502 Server Error: BAD GATEWAY for url: POST /usuarios/auth/login'),57,2026-12-11T18:05:30Z,2026-12-11T18:05:43Z
+POST,POST /usuarios/auth/login,"ConnectionRefusedError(111, 'Connection refused')",62,2026-12-11T18:05:28Z,2026-12-11T18:07:27Z

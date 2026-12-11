@@ -1,1 +1,2 @@
 Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,GET /compras/ordenes,HTTPError('502 Server Error: BAD GATEWAY for url: GET /compras/ordenes'),1,2026-12-11T17:55:34Z,2026-12-11T17:55:34Z
