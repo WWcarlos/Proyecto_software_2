@@ -48,6 +48,26 @@ data:
         CONSTRAINT uk_indicador UNIQUE (nombre, dimension, clave_dimension, periodo_inicio)
     ) ENGINE=InnoDB;
 
+    -- Datos de ejemplo: los eventos e indicadores de los 6 movimientos que siembra Inventarios
+    -- (mov-1 a mov-6). Si se cambian alla, hay que cambiarlos tambien aqui.
+    INSERT INTO EVENTO_RECIBIDO (evento_id, tipo_evento, origen, producto_id, bodega_id, bodega_origen_id,
+        bodega_destino_id, cantidad, tipo_movimiento, payload, recibido_en) VALUES
+        ('mov-1', 'movimiento.registrado', 'inventarios', 1, 1, NULL, 1, 100, 'ENTRADA', '{"ejemplo": true}', NOW() - INTERVAL 3 DAY),
+        ('mov-2', 'movimiento.registrado', 'inventarios', 2, 1, NULL, 1, 60, 'ENTRADA', '{"ejemplo": true}', NOW() - INTERVAL 3 DAY),
+        ('mov-3', 'movimiento.registrado', 'inventarios', 1, 2, 1, 2, 30, 'TRASLADO', '{"ejemplo": true}', NOW() - INTERVAL 2 DAY),
+        ('mov-4', 'movimiento.registrado', 'inventarios', 2, 1, 1, NULL, 20, 'SALIDA', '{"ejemplo": true}', NOW() - INTERVAL 2 DAY),
+        ('mov-5', 'movimiento.registrado', 'inventarios', 1, 1, 1, NULL, 20, 'SALIDA', '{"ejemplo": true}', NOW() - INTERVAL 1 DAY),
+        ('mov-6', 'movimiento.registrado', 'inventarios', 2, 1, 1, NULL, 25, 'SALIDA', '{"ejemplo": true}', NOW() - INTERVAL 1 DAY);
+
+    INSERT INTO INDICADOR (nombre, dimension, clave_dimension, valor, periodo_inicio, periodo_fin) VALUES
+        ('ROTACION_INVENTARIO', 'general', '', 20, CURDATE() - INTERVAL 2 DAY, CURDATE() - INTERVAL 2 DAY),
+        ('ROTACION_INVENTARIO', 'bodega', '1', 20, CURDATE() - INTERVAL 2 DAY, CURDATE() - INTERVAL 2 DAY),
+        ('ROTACION_INVENTARIO', 'producto', '2', 20, CURDATE() - INTERVAL 2 DAY, CURDATE() - INTERVAL 2 DAY),
+        ('ROTACION_INVENTARIO', 'general', '', 45, CURDATE() - INTERVAL 1 DAY, CURDATE() - INTERVAL 1 DAY),
+        ('ROTACION_INVENTARIO', 'bodega', '1', 45, CURDATE() - INTERVAL 1 DAY, CURDATE() - INTERVAL 1 DAY),
+        ('ROTACION_INVENTARIO', 'producto', '1', 20, CURDATE() - INTERVAL 1 DAY, CURDATE() - INTERVAL 1 DAY),
+        ('ROTACION_INVENTARIO', 'producto', '2', 25, CURDATE() - INTERVAL 1 DAY, CURDATE() - INTERVAL 1 DAY),
+        ('STOCK_BAJO', 'general', '', 1, CURDATE() - INTERVAL 1 DAY, CURDATE() - INTERVAL 1 DAY);
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
