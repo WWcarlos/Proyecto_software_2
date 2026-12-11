@@ -48,6 +48,13 @@ spec:
                 secretKeyRef:
                   name: secretos-comun
                   key: ADMIN_PASSWORD
+            - name: BODEGUERO_EMAIL
+              value: bodeguero@inventarios.com
+            - name: BODEGUERO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secretos-comun
+                  key: BODEGUERO_PASSWORD
           # El servicio espera a MySQL y crea las tablas antes de responder: startupProbe le da
           # hasta 150 s para arrancar sin que livenessProbe lo reinicie.
           startupProbe:

@@ -26,3 +26,4 @@ stringData:
   JWT_SECRET: "cambiar-este-secreto-jwt-minimo-32-caracteres"
   # contrasena del administrador inicial (la usa ms-usuarios)
   ADMIN_PASSWORD: "Admin12345!"
+  BODEGUERO_PASSWORD: "Bodega12345!"
