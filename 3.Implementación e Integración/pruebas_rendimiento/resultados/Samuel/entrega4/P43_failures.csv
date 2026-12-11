@@ -1,1 +1,2 @@
 Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,POST /logistica/paquetes,RemoteDisconnected('Remote end closed connection without response'),1,2026-12-11T03:52:56Z,2026-12-11T03:52:56Z

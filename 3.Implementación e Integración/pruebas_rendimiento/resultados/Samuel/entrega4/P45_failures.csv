@@ -1,1 +1,2 @@
 Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,GET /productos/,HTTPError('502 Server Error: BAD GATEWAY for url: GET /productos/'),1,2026-12-11T03:59:35Z,2026-12-11T03:59:35Z
