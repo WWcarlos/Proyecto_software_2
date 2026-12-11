@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestión de Inventarios</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+  <main id="vista-login" class="login" hidden>
+    <form id="form-login" class="tarjeta">
+      <h1>Gestión de Inventarios</h1>
+      <p class="suave">Entra con tu correo y contraseña.</p>
+      <label>Correo
+        <input name="email" type="email" autocomplete="username" required>
+      </label>
+      <label>Contraseña
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p class="error" role="alert" hidden></p>
+      <p class="exito" role="status" hidden></p>
+      <button type="submit">Iniciar sesión</button>
+      <button type="button" class="enlace" data-ir="form-recuperar">¿Olvidaste tu contraseña?</button>
+    </form>
+
+    <form id="form-recuperar" class="tarjeta" hidden>
+      <h1>Recuperar contraseña</h1>
+      <p class="suave">Escribe tu correo y te enviaremos un código de 6 dígitos.</p>
+      <label>Correo
+        <input name="email" type="email" autocomplete="username" required>
+      </label>
+      <p class="error" role="alert" hidden></p>
+      <button type="submit">Enviar código</button>
+      <button type="button" class="enlace" data-ir="form-login">Volver a iniciar sesión</button>
+    </form>
+
+    <form id="form-restablecer" class="tarjeta" hidden>
+      <h1>Nueva contraseña</h1>
+      <p class="suave">Si <b id="correo-recuperar"></b> está registrado, recibirás un código. Vale 15 minutos y sirve una sola vez.</p>
+      <label>Código
+        <input name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="Los 6 dígitos del código" autocomplete="one-time-code" required>
+      </label>
+      <label>Contraseña nueva (mínimo 10 caracteres)
+        <input name="password_nueva" type="password" minlength="10" autocomplete="new-password" required>
+      </label>
+      <label>Repite la contraseña
+        <input name="repetir" type="password" minlength="10" autocomplete="new-password" required>
+      </label>
+      <p class="error" role="alert" hidden></p>
+      <button type="submit">Cambiar contraseña</button>
+      <button type="button" class="enlace" data-ir="form-recuperar">Pedir otro código</button>
+    </form>
+  </main>
+
+  <div id="vista-app" hidden>
+    <header class="barra">
+      <strong>Gestión de Inventarios</strong>
+      <nav>
+        <a href="#panel">Panel</a>
+        <a href="#productos">Productos</a>
+        <a href="#proveedores">Proveedores</a>
+        <a href="#inventario">Inventario</a>
+        <a href="#bodegas">Bodegas</a>
+        <a href="#compras">Compras</a>
+        <a href="#logistica">Logística</a>
+        <a href="#reportes">Reportes</a>
+        <a href="#usuarios" data-permiso="usuarios.gestionar">Usuarios</a>
+      </nav>
+      <div class="sesion">
+        <a id="usuario" href="#cuenta" title="Cambiar mi contraseña"></a>
+        <button id="salir" class="secundario">Cerrar sesión</button>
+      </div>
+    </header>
+
+    <main class="contenido">
+      <p id="error-general" class="error" role="alert" hidden></p>
+
+      <section id="panel" hidden>
+        <h1>Panel</h1>
+        <div class="cifras">
+          <div class="tarjeta"><span>Unidades en bodega</span><b id="cifra-unidades">–</b></div>
+          <div class="tarjeta"><span>Valor del inventario</span><b id="cifra-valor">–</b></div>
+          <div class="tarjeta"><span>Productos activos</span><b id="cifra-productos">–</b></div>
+          <div class="tarjeta" id="tarjeta-alertas"><span>Saldos con stock bajo</span><b id="cifra-alertas">–</b></div>
+        </div>
+        <div class="columnas">
+          <div class="tarjeta">
+            <h2>Alertas de stock bajo</h2>
+            <div class="tabla"><table>
+              <thead><tr><th>Producto</th><th>Bodega</th><th class="num">Hay</th><th class="num">Mínimo</th></tr></thead>
+              <tbody id="tabla-alertas"></tbody>
+            </table></div>
+          </div>
+          <div class="tarjeta">
+            <h2>Productos con más salidas</h2>
+            <div class="tabla"><table>
+              <thead><tr><th>Producto</th><th class="num">Unidades</th></tr></thead>
+              <tbody id="tabla-rotacion"></tbody>
+            </table></div>
+          </div>
+          <div class="tarjeta">
+            <h2>Productos agotados</h2>
+            <div class="tabla"><table>
+              <thead><tr><th>Producto</th><th class="num">Unidades</th></tr></thead>
+              <tbody id="tabla-quiebres"></tbody>
+            </table></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="productos" hidden>
+        <div class="titulo">
+          <h1>Productos</h1>
+          <button id="nuevo-producto" data-permiso="productos.gestionar">Nuevo producto</button>
+        </div>
+
+        <form id="form-producto" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>SKU <input name="sku" maxlength="60" required></label>
+          <label>Nombre <input name="nombre" maxlength="160" required></label>
+          <label>Categoría <select name="categoria_id" required></select></label>
+          <label>Unidad de medida <select name="unidad_medida_id" required></select></label>
+          <label>Precio <input name="precio" type="number" min="0" step="0.01" required></label>
+          <label>Descripción <input name="descripcion" maxlength="400"></label>
+          <fieldset><legend>Proveedores</legend><div id="proveedores-producto" class="opciones"></div></fieldset>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Guardar producto</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+
+        <div class="tarjeta">
+          <form id="filtro-productos" class="filtros">
+            <label>Buscar <input name="q" type="search" placeholder="Nombre o SKU"></label>
+            <label>Categoría <select name="categoria_id"></select></label>
+            <label>Proveedor <select name="proveedor_id"></select></label>
+            <label>Estado <select name="activo"><option value="">Todos</option><option value="true">Activos</option><option value="false">Inactivos</option></select></label>
+          </form>
+          <div class="tabla"><table>
+            <thead><tr><th>SKU</th><th>Nombre</th><th>Categoría</th><th>Proveedores</th><th class="num">Precio</th><th>Estado</th><th class="fila-acciones"></th></tr></thead>
+            <tbody id="tabla-productos"></tbody>
+          </table></div>
+          <div class="paginas" id="paginas-productos"><button type="button" class="secundario">Anteriores</button><span></span><button type="button" class="secundario">Siguientes</button></div>
+        </div>
+
+        <div class="titulo">
+          <h1>Categorías</h1>
+          <button id="nueva-categoria" data-permiso="productos.gestionar">Nueva categoría</button>
+        </div>
+        <form id="form-categoria" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>Nombre <input name="nombre" maxlength="120" required></label>
+          <label>Pertenece a <select name="padre_id"></select></label>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Guardar categoría</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+        <div class="tarjeta">
+          <div class="tabla"><table>
+            <thead><tr><th>Nombre</th><th>Pertenece a</th><th>Estado</th><th class="fila-acciones"></th></tr></thead>
+            <tbody id="tabla-categorias"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <section id="proveedores" hidden>
+        <div class="titulo">
+          <h1>Proveedores</h1>
+          <button id="nuevo-proveedor" data-permiso="proveedores.gestionar">Nuevo proveedor</button>
+        </div>
+        <form id="form-proveedor" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>NIT <input name="nit" maxlength="30" required></label>
+          <label>Razón social <input name="razon_social" maxlength="200" required></label>
+          <label>Contacto <input name="contacto_nombre" maxlength="160"></label>
+          <label>Correo <input name="email" type="email" maxlength="160"></label>
+          <label>Teléfono <input name="telefono" maxlength="40"></label>
+          <label>Dirección <input name="direccion" maxlength="300"></label>
+          <label>Condiciones de pago <input name="condiciones_pago" maxlength="120"></label>
+          <label>Plazo de entrega (días) <input name="plazo_entrega_dias" type="number" min="0" step="1"></label>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Guardar proveedor</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+        <div class="tarjeta">
+          <form id="filtro-proveedores" class="filtros">
+            <label>Buscar <input name="q" type="search" placeholder="Razón social o NIT"></label>
+            <label>Estado <select name="activo"><option value="">Todos</option><option value="true">Activos</option><option value="false">Inactivos</option></select></label>
+          </form>
+          <div class="tabla"><table>
+            <thead><tr><th>NIT</th><th>Razón social</th><th>Contacto</th><th>Pago</th><th class="num">Entrega</th><th>Estado</th><th class="fila-acciones"></th></tr></thead>
+            <tbody id="tabla-proveedores"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <section id="inventario" hidden>
+        <h1>Inventario</h1>
+
+        <form id="form-movimiento" class="tarjeta formulario" data-permiso="inventarios.movimientos.crear">
+          <h2>Registrar movimiento</h2>
+          <label>Tipo
+            <select name="clase">
+              <option value="ENTRADA">Entrada</option>
+              <option value="SALIDA">Salida</option>
+              <option value="TRASLADO">Traslado entre bodegas</option>
+              <option value="AJUSTE_SUMA">Ajuste: sumar unidades</option>
+              <option value="AJUSTE_RESTA">Ajuste: restar unidades</option>
+              <option value="DEVOLUCION_CLIENTE">Devolución de un cliente (entra)</option>
+              <option value="DEVOLUCION_PROVEEDOR">Devolución a un proveedor (sale)</option>
+            </select>
+          </label>
+          <label>Producto <select name="producto_id" required></select></label>
+          <label>Bodega de origen <select name="bodega_origen_id" required></select></label>
+          <label>Bodega de destino <select name="bodega_destino_id" required></select></label>
+          <label>Cantidad <input name="cantidad" type="number" min="1" step="1" required></label>
+          <label>Motivo <input name="motivo" maxlength="255"></label>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Registrar movimiento</button>
+          </div>
+        </form>
+
+        <form id="form-minimo" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>Producto <select name="producto_id" required></select></label>
+          <label>Bodega <select name="bodega_id" required></select></label>
+          <label>Stock mínimo <input name="stock_minimo" type="number" min="0" step="1" required></label>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Guardar mínimo</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+
+        <div class="tarjeta">
+          <div class="titulo">
+            <h2>Saldos por bodega</h2>
+            <button id="definir-minimo" class="secundario" data-permiso="inventarios.bodegas.gestionar">Definir stock mínimo</button>
+          </div>
+          <form id="filtro-saldos" class="filtros">
+            <label>Producto <select name="producto_id"></select></label>
+            <label>Bodega <select name="bodega_id"></select></label>
+          </form>
+          <div class="tabla"><table>
+            <thead><tr><th>Producto</th><th>Bodega</th><th class="num">Cantidad</th><th class="num">Mínimo</th><th>Estado</th></tr></thead>
+            <tbody id="tabla-saldos"></tbody>
+          </table></div>
+        </div>
+
+        <div class="tarjeta">
+          <h2>Movimientos</h2>
+          <form id="filtro-movimientos" class="filtros">
+            <label>Producto <select name="producto_id"></select></label>
+            <label>Bodega <select name="bodega_id"></select></label>
+            <label>Tipo <select name="tipo">
+              <option value="">Todos</option><option value="ENTRADA">Entrada</option><option value="SALIDA">Salida</option>
+              <option value="TRASLADO">Traslado</option><option value="AJUSTE">Ajuste</option><option value="DEVOLUCION">Devolución</option>
+            </select></label>
+          </form>
+          <div class="tabla"><table>
+            <thead><tr><th>Fecha</th><th>Tipo</th><th>Producto</th><th class="num">Cantidad</th><th>Origen</th><th>Destino</th><th>Motivo</th><th>Usuario</th></tr></thead>
+            <tbody id="tabla-movimientos"></tbody>
+          </table></div>
+          <div class="paginas" id="paginas-movimientos"><button type="button" class="secundario">Anteriores</button><span></span><button type="button" class="secundario">Siguientes</button></div>
+        </div>
+      </section>
+
+      <section id="bodegas" hidden>
+        <div class="titulo">
+          <h1>Bodegas</h1>
+          <button id="nueva-bodega" data-permiso="inventarios.bodegas.gestionar">Nueva bodega</button>
+        </div>
+        <form id="form-bodega" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>Código <input name="codigo" maxlength="50" required></label>
+          <label>Nombre <input name="nombre" maxlength="150" required></label>
+          <label>Ubicación <input name="ubicacion" maxlength="255"></label>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Guardar bodega</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+        <div class="tarjeta">
+          <div class="tabla"><table>
+            <thead><tr><th>Código</th><th>Nombre</th><th>Ubicación</th><th>Estado</th><th class="fila-acciones"></th></tr></thead>
+            <tbody id="tabla-bodegas"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <section id="compras" hidden>
+        <div class="titulo">
+          <h1>Órdenes de compra</h1>
+          <button id="nueva-orden" data-permiso="compras.ordenes.gestionar">Nueva orden</button>
+        </div>
+
+        <form id="form-orden" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>Proveedor <select name="proveedor_id" required></select></label>
+          <div class="lineas" id="lineas-orden"></div>
+          <div class="acciones"><button type="button" id="agregar-linea" class="secundario">Agregar otro producto</button></div>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Crear orden</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+
+        <div id="detalle-orden" class="tarjeta detalle" hidden>
+          <div class="titulo">
+            <h2></h2>
+            <button type="button" class="secundario" data-cerrar>Cerrar</button>
+          </div>
+          <p id="resumen-orden"></p>
+          <div class="tabla"><table>
+            <thead><tr><th>Producto</th><th class="num">Pedido</th><th class="num">Recibido</th><th class="num">Costo</th><th class="num">Subtotal</th></tr></thead>
+            <tbody id="tabla-detalles"></tbody>
+          </table></div>
+          <p class="error" role="alert" hidden></p>
+          <div id="acciones-orden" class="acciones"></div>
+
+          <form id="form-recepcion" class="formulario" hidden>
+            <h2>Recibir mercancía</h2>
+            <label>Bodega <select name="bodega_id" required></select></label>
+            <label>Observaciones <input name="observaciones" maxlength="500"></label>
+            <div class="lineas" id="lineas-recepcion"></div>
+            <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Registrar recepción</button>
+          </div>
+          </form>
+
+          <h2>Recepciones</h2>
+          <div class="tabla"><table>
+            <thead><tr><th>Fecha</th><th>Bodega</th><th>Movimientos de inventario</th></tr></thead>
+            <tbody id="tabla-recepciones"></tbody>
+          </table></div>
+        </div>
+
+        <div class="tarjeta">
+          <form id="filtro-ordenes" class="filtros">
+            <label>Proveedor <select name="proveedor_id"></select></label>
+            <label>Estado <select name="estado">
+              <option value="">Todos</option><option value="BORRADOR">Borrador</option><option value="EMITIDA">Emitida</option>
+              <option value="PARCIAL">Parcial</option><option value="RECIBIDA">Recibida</option><option value="CANCELADA">Cancelada</option>
+            </select></label>
+          </form>
+          <div class="tabla"><table>
+            <thead><tr><th>Número</th><th>Proveedor</th><th>Fecha</th><th class="num">Total</th><th>Estado</th><th class="fila-acciones"></th></tr></thead>
+            <tbody id="tabla-ordenes"></tbody>
+          </table></div>
+          <div class="paginas" id="paginas-ordenes"><button type="button" class="secundario">Anteriores</button><span></span><button type="button" class="secundario">Siguientes</button></div>
+        </div>
+      </section>
+
+      <section id="logistica" hidden>
+        <div class="titulo">
+          <h1>Envíos</h1>
+          <button id="nuevo-envio" data-permiso="logistica.gestionar">Nuevo envío</button>
+        </div>
+
+        <form id="form-envio" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>Cliente <select name="cliente_id" required></select></label>
+          <label>Bodega de origen <select name="bodega_origen_id" required></select></label>
+          <label>Destino <input name="destino" maxlength="300" required></label>
+          <fieldset><legend>Paquetes del cliente</legend><div id="paquetes-envio" class="opciones"></div></fieldset>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Crear envío</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+
+        <div id="detalle-envio" class="tarjeta detalle" hidden>
+          <div class="titulo">
+            <h2></h2>
+            <button type="button" class="secundario" data-cerrar>Cerrar</button>
+          </div>
+          <p id="resumen-envio"></p>
+
+          <form id="form-estado" class="formulario" hidden>
+            <h2>Cambiar estado</h2>
+            <label>Nuevo estado <select name="estado" required></select></label>
+            <label>Observación <input name="observacion" maxlength="300"></label>
+            <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Cambiar estado</button>
+          </div>
+          </form>
+
+          <h2>Historial</h2>
+          <div class="tabla"><table>
+            <thead><tr><th>Fecha</th><th>Estado</th><th>Observación</th><th>Usuario</th></tr></thead>
+            <tbody id="tabla-historial"></tbody>
+          </table></div>
+          <h2>Paquetes</h2>
+          <div class="tabla"><table>
+            <thead><tr><th>Código</th><th>Descripción</th><th class="num">Peso (kg)</th></tr></thead>
+            <tbody id="tabla-paquetes-envio"></tbody>
+          </table></div>
+          <h2>Insumos usados</h2>
+          <div class="tabla"><table>
+            <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Movimiento de salida</th></tr></thead>
+            <tbody id="tabla-insumos"></tbody>
+          </table></div>
+
+          <form id="form-insumo" class="formulario" data-permiso="logistica.gestionar">
+            <h2>Agregar insumo</h2>
+            <label>Producto <select name="producto_id" required></select></label>
+            <label>Bodega <select name="bodega_id" required></select></label>
+            <label>Cantidad <input name="cantidad" type="number" min="1" step="1" required></label>
+            <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Descontar del inventario</button>
+          </div>
+          </form>
+        </div>
+
+        <div class="tarjeta">
+          <form id="filtro-envios" class="filtros">
+            <label>Estado <select name="estado"></select></label>
+            <label>Desde <input name="desde" type="date"></label>
+            <label>Hasta <input name="hasta" type="date"></label>
+          </form>
+          <div class="tabla"><table>
+            <thead><tr><th>Guía</th><th>Cliente</th><th>Destino</th><th>Fecha</th><th>Estado</th><th class="fila-acciones"></th></tr></thead>
+            <tbody id="tabla-envios"></tbody>
+          </table></div>
+        </div>
+
+        <div class="titulo">
+          <h1>Clientes</h1>
+          <button id="nuevo-cliente" data-permiso="logistica.gestionar">Nuevo cliente</button>
+        </div>
+        <form id="form-cliente" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>Tipo de documento <select name="tipo_documento"><option>CC</option><option>NIT</option><option>CE</option></select></label>
+          <label>Número de documento <input name="numero_documento" maxlength="40" required></label>
+          <label>Nombre <input name="nombre" maxlength="200" required></label>
+          <label>Dirección <input name="direccion" maxlength="300"></label>
+          <label>Teléfono <input name="telefono" maxlength="40"></label>
+          <label>Correo <input name="email" type="email" maxlength="160"></label>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Guardar cliente</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+        <div class="tarjeta">
+          <div class="tabla"><table>
+            <thead><tr><th>Documento</th><th>Nombre</th><th>Dirección</th><th>Teléfono</th><th>Correo</th></tr></thead>
+            <tbody id="tabla-clientes"></tbody>
+          </table></div>
+        </div>
+
+        <div class="titulo">
+          <h1>Paquetes</h1>
+          <button id="nuevo-paquete" data-permiso="logistica.gestionar">Nuevo paquete</button>
+        </div>
+        <form id="form-paquete" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>Cliente <select name="cliente_id" required></select></label>
+          <label>Código de barras <input name="codigo_barras" maxlength="60" required></label>
+          <label>Peso (kg) <input name="peso_kg" type="number" min="0" step="0.01"></label>
+          <label>Descripción <input name="descripcion" maxlength="300"></label>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Guardar paquete</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+        <div class="tarjeta">
+          <div class="tabla"><table>
+            <thead><tr><th>Código</th><th>Cliente</th><th>Descripción</th><th class="num">Peso (kg)</th><th>Estado</th></tr></thead>
+            <tbody id="tabla-paquetes"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <section id="reportes" hidden>
+        <h1>Reportes</h1>
+
+        <div class="tarjeta">
+          <div class="titulo">
+            <h2>Reporte de inventario</h2>
+            <button id="descargar-csv" class="secundario">Descargar CSV</button>
+          </div>
+          <form id="filtro-reporte" class="filtros">
+            <label>Bodega <select name="bodega_id"></select></label>
+            <label>Desde <input name="desde" type="date"></label>
+            <label>Hasta <input name="hasta" type="date"></label>
+          </form>
+          <div class="tabla"><table>
+            <thead><tr><th>Producto</th><th>Bodega</th><th class="num">Hay</th><th class="num">Mínimo</th><th class="num">Entraron</th><th class="num">Salieron</th></tr></thead>
+            <tbody id="tabla-reporte"></tbody>
+          </table></div>
+        </div>
+
+        <div class="tarjeta">
+          <h2>Valor del inventario: <span id="valor-total"></span></h2>
+          <div class="tabla"><table>
+            <thead><tr><th>SKU</th><th>Producto</th><th class="num">Precio</th><th class="num">Cantidad</th><th class="num">Valor</th></tr></thead>
+            <tbody id="tabla-valor-producto"></tbody>
+          </table></div>
+          <div class="tabla"><table>
+            <thead><tr><th>Bodega</th><th class="num">Valor</th></tr></thead>
+            <tbody id="tabla-valor-bodega"></tbody>
+          </table></div>
+        </div>
+
+        <div class="columnas">
+          <div class="tarjeta">
+            <h2>Mayor rotación</h2>
+            <div class="tabla"><table>
+            <thead><tr><th>Producto</th><th class="num">Unidades que salieron</th></tr></thead>
+            <tbody id="tabla-mayor"></tbody>
+          </table></div>
+          </div>
+          <div class="tarjeta">
+            <h2>Menor rotación</h2>
+            <div class="tabla"><table>
+            <thead><tr><th>Producto</th><th class="num">Unidades que salieron</th></tr></thead>
+            <tbody id="tabla-menor"></tbody>
+          </table></div>
+          </div>
+        </div>
+
+        <div class="tarjeta">
+          <h2>Indicadores por día</h2>
+          <form id="filtro-indicador" class="filtros">
+            <label>Indicador <select name="nombre"></select></label>
+            <label>Desde <input name="desde" type="date"></label>
+            <label>Hasta <input name="hasta" type="date"></label>
+          </form>
+          <div class="tabla"><table>
+            <thead><tr><th>Día</th><th class="num">Valor</th></tr></thead>
+            <tbody id="tabla-serie"></tbody>
+          </table></div>
+        </div>
+
+        <div class="tarjeta">
+          <h2>Último valor de cada indicador</h2>
+          <form id="filtro-dimension" class="filtros">
+            <label>Agrupar por <select name="dimension"><option value="bodega">Bodega</option><option value="producto">Producto</option><option value="cliente">Cliente</option></select></label>
+          </form>
+          <div class="tabla"><table>
+            <thead><tr><th>Indicador</th><th>Grupo</th><th>Día</th><th class="num">Valor</th></tr></thead>
+            <tbody id="tabla-dimension"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <section id="usuarios" hidden>
+        <div class="titulo">
+          <h1>Usuarios</h1>
+          <button id="nuevo-usuario">Nuevo usuario</button>
+        </div>
+        <form id="form-usuario" class="tarjeta formulario" hidden>
+          <h2></h2>
+          <label>Nombre <input name="nombre" maxlength="150" required></label>
+          <label>Correo <input name="email" type="email" required></label>
+          <label>Contraseña (mínimo 10 caracteres) <input name="password" type="password" minlength="10" autocomplete="new-password" required></label>
+          <fieldset><legend>Roles</legend><div id="roles-usuario" class="opciones"></div></fieldset>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Guardar usuario</button>
+            <button type="button" class="secundario" data-cerrar>Cancelar</button>
+          </div>
+        </form>
+        <div class="tarjeta">
+          <div class="tabla"><table>
+            <thead><tr><th>Nombre</th><th>Correo</th><th>Roles</th><th>Último acceso</th><th>Estado</th><th class="fila-acciones"></th></tr></thead>
+            <tbody id="tabla-usuarios"></tbody>
+          </table></div>
+        </div>
+        <div class="tarjeta">
+          <h2>Roles y permisos</h2>
+          <div class="tabla"><table>
+            <thead><tr><th>Rol</th><th>Descripción</th><th>Qué puede hacer</th></tr></thead>
+            <tbody id="tabla-roles"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <section id="cuenta" hidden>
+        <h1>Mi cuenta</h1>
+        <form id="form-password" class="tarjeta formulario">
+          <h2>Cambiar contraseña</h2>
+          <label>Contraseña actual <input name="password_actual" type="password" autocomplete="current-password" required></label>
+          <label>Contraseña nueva (mínimo 10 caracteres) <input name="password_nueva" type="password" minlength="10" autocomplete="new-password" required></label>
+          <label>Repite la contraseña <input name="repetir" type="password" minlength="10" autocomplete="new-password" required></label>
+          <p class="error" role="alert" hidden></p>
+          <p class="exito" role="status" hidden></p>
+          <div class="acciones">
+            <button type="submit">Cambiar contraseña</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/sesion.js"></script>
+  <script src="js/analitica.js"></script>
+  <script src="js/productos.js"></script>
+  <script src="js/proveedores.js"></script>
+  <script src="js/inventario.js"></script>
+  <script src="js/compras.js"></script>
+  <script src="js/logistica.js"></script>
+  <script src="js/usuarios.js"></script>
+</body>
+</html>

@@ -6,6 +6,7 @@ Todas las peticiones externas entran por el **API Gateway**, que es el único pu
 `http://<ip de minikube>:30080`.
 
 - Credenciales del admin (sembrado automáticamente): `admin@inventarios.com` / `Admin12345!`
+- Credenciales del bodeguero (también sembrado): `bodeguero@inventarios.com` / `Bodega12345!`. No puede gestionar productos ni usuarios.
 - Token entre servicios: `mi-token-super-secreto` (valor por defecto)
 
 La guía tiene dos partes:
@@ -81,8 +82,9 @@ docker build -t ms-proveedores:local ./ms-proveedores
 docker build -t ms-inventarios:local ./ms-inventarios
 docker build -t ms-logistica:local ./ms-logistica
 docker build -t ms-analitica:local ./ms-analitica
+docker build -t ms-frontend:local ./frontend
 ```
-Construye la imagen de cada uno de los 8 servicios en el Docker del equipo. Tarda varios minutos la primera vez.
+Construye la imagen de cada uno de los 8 servicios y la del frontend en el Docker del equipo. Tarda varios minutos la primera vez.
 
 ```bash
 minikube image load ms-gateway:local
@@ -93,13 +95,14 @@ minikube image load ms-proveedores:local
 minikube image load ms-inventarios:local
 minikube image load ms-logistica:local
 minikube image load ms-analitica:local
+minikube image load ms-frontend:local
 ```
 Carga esas imágenes dentro de minikube para que el cluster las pueda usar.
 
 ```bash
 minikube image ls | grep ms-
 ```
-Lista las imágenes cargadas en minikube. Deben aparecer las 8 (`ms-gateway:local`, `ms-usuarios:local`, etc.).
+Lista las imágenes cargadas en minikube. Deben aparecer las 9 (`ms-gateway:local`, `ms-usuarios:local`, etc.).
 
 ## A3. Desplegar los manifiestos
 
@@ -137,7 +140,7 @@ Lista los Deployments y cuántas réplicas tiene cada uno.
 
 ## A4. Probar por el gateway
 
-Todo entra por el gateway. Es el único servicio expuesto, en el puerto 30080 del cluster:
+Todas las peticiones a los servicios entran por el gateway, en el puerto 30080 del cluster:
 
 ```bash
 GW=http://$(minikube ip):30080
@@ -171,6 +174,10 @@ curl -s $GW/analitica/dashboard -H "Authorization: Bearer $TOKEN"
 Las órdenes de compra y los envíos empiezan vacíos: se crean durante la demostración.
 
 La documentación Swagger de cada servicio está en `http://<ip de minikube>:30080/<servicio>/docs`.
+
+**Frontend:** abre en el navegador `http://<ip de minikube>:30081` (la IP la muestra `minikube ip`) y entra con el
+administrador o el bodeguero. Tiene una pantalla por cada servicio y le pide todo al gateway. Si esa IP no responde desde tu
+equipo, usa `kubectl port-forward svc/frontend 8081:8000` y abre `http://localhost:8081`.
 
 ## A5. Escalado (RNF05)
 
@@ -273,7 +280,7 @@ Corre solo algunas pruebas por su identificador. Más detalles en [pruebas_rendi
 ```bash
 minikube start
 cd "3.Implementación e Integración"
-# construir y cargar las 8 imágenes (ver A2; solo la primera vez o si cambió el código)
+# construir y cargar las 9 imágenes (ver A2; solo la primera vez o si cambió el código)
 cd k8s
 kubectl apply -f .
 kubectl get pods -w
