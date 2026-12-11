@@ -1,7 +1,7 @@
 # Despliegue en Kubernetes (minikube)
 
 Manifiestos de Kubernetes del Sistema de Gestion de Inventarios.
-Docker Compose se mantiene para desarrollo local; Kubernetes es la orquestacion de la Entrega 4 (RNF04).
+Kubernetes es la orquestacion del sistema (RNF04). La version con Docker Compose quedo en la rama `Contenedores`.
 
 ## Archivos
 
@@ -27,9 +27,23 @@ minikube start
 
 # 2) Construir las imagenes en el host y cargarlas en minikube (desde esta carpeta)
 #    (minikube usa containerd: NO uses "docker build" dentro de minikube docker-env)
-for s in gateway usuarios compras productos proveedores inventarios logistica analitica; do
-  docker build -t ms-$s:local ../ms-$s && minikube image load ms-$s:local
-done
+docker build -t ms-gateway:local ../ms-gateway
+docker build -t ms-usuarios:local ../ms-usuarios
+docker build -t ms-compras:local ../ms-compras
+docker build -t ms-productos:local ../ms-productos
+docker build -t ms-proveedores:local ../ms-proveedores
+docker build -t ms-inventarios:local ../ms-inventarios
+docker build -t ms-logistica:local ../ms-logistica
+docker build -t ms-analitica:local ../ms-analitica
+
+minikube image load ms-gateway:local
+minikube image load ms-usuarios:local
+minikube image load ms-compras:local
+minikube image load ms-productos:local
+minikube image load ms-proveedores:local
+minikube image load ms-inventarios:local
+minikube image load ms-logistica:local
+minikube image load ms-analitica:local
 
 # 3) Aplicar todos los manifiestos de una vez
 kubectl apply -f .
@@ -107,11 +121,23 @@ responder unos segundos. Por eso se repartio segun la carga de cada servicio:
   no responde durante 1 minuto seguido (6 intentos cada 10 s).
 - `GET /inventarios/movimientos` esta paginado (`page`, `size`; 50 por defecto, maximo 100). Sin paginar devolvia
   todos los movimientos y, con 300 usuarios, el gateway pasaba su limite de 256Mi y Kubernetes lo mataba (OOMKilled).
-- Lo pedido (`requests`) suma 1,6 nucleos en total, asi que el sistema arranca aunque minikube tenga solo 4 CPU;
+- Lo pedido (`requests`) suma 2,4 nucleos en total, asi que el sistema arranca aunque minikube tenga solo 4 CPU;
   los limites son solo topes.
 
 ## Bajar todo
 
 ```bash
-kubectl delete -f .     # borra todo, incluidos los volumenes (PVC) con los datos
+kubectl delete -f .     # borra todo, incluidos los volumenes (PVC)
+kubectl get pv          # si dice "No resources found", los datos tambien se borraron
 ```
+
+**Si aparecen volumenes en estado `Released`**, los datos siguen en el disco: minikube solo borra los volumenes creados
+desde su ultimo arranque. Si se vuelve a desplegar asi, aparecen los datos viejos y no se carga el `init.sql`.
+Para borrarlos a mano (**borra los datos de todas las bases del cluster**), despues del `kubectl delete -f .`:
+
+```bash
+kubectl delete pv --all
+minikube ssh -- "sudo rm -rf /tmp/hostpath-provisioner/default"
+```
+
+Al volver a hacer `kubectl apply -f .`, las bases se crean de nuevo con los datos de ejemplo.
