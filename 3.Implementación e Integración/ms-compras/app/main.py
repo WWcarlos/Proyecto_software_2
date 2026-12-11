@@ -99,6 +99,10 @@ def listar_ordenes():
         consulta = consulta.where(models.OrdenCompra.estado == estado)
     if proveedor_id is not None:
         consulta = consulta.where(models.OrdenCompra.proveedor_id == proveedor_id)
+    # Paginación (igual que en inventarios): sin ella la respuesta crece con cada orden creada.
+    page = max(request.args.get("page", default=1, type=int), 1)
+    size = min(max(request.args.get("size", default=50, type=int), 1), 100)
+    consulta = consulta.limit(size).offset((page - 1) * size)
     return salida([schemas.OrdenCompraOut.model_validate(o) for o in Session.scalars(consulta)])
 
 

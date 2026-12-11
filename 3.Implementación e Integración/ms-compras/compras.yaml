@@ -22,9 +22,17 @@ paths:
         - name: proveedor_id
           in: query
           schema: { type: integer }
+        - name: page
+          in: query
+          description: Página (empieza en 1)
+          schema: { type: integer, default: 1, minimum: 1 }
+        - name: size
+          in: query
+          description: Órdenes por página (máximo 100)
+          schema: { type: integer, default: 50, minimum: 1, maximum: 100 }
       responses:
         '200':
-          description: Órdenes
+          description: Órdenes, de la más reciente a la más antigua
           content:
             application/json:
               schema:

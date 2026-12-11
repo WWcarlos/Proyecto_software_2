@@ -97,7 +97,8 @@ responder unos segundos. Por eso se repartio segun la carga de cada servicio:
 | inventarios | 3 | 100m / 1 | consulta de stock, el de mayor carga (RNF05) |
 | analitica | 2 | 100m / 1 | reportes y dashboard pesados |
 | usuarios | 2 | 50m / 1 | el login (bcrypt) gasta mucha CPU |
-| compras, productos, proveedores, logistica | 2 | 50m / 500m | reciben menos carga |
+| compras | 3 | 100m / 1 | listado de órdenes paginado y pruebas de carga pico |
+| productos, proveedores, logistica | 3 | 100m / 1 | más capacidad bajo carga |
 | bases de datos | 1 | sin limites | para no frenar las consultas |
 
 - La memoria es igual para todos (64Mi pedida / 256Mi de limite).
