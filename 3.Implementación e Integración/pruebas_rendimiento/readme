@@ -1,24 +1,28 @@
 # Pruebas de rendimiento (Locust) · 45 pruebas, 15 por integrante
 
-Todas las peticiones entran por el **API Gateway** (`http://localhost:8080`), el único punto de entrada del sistema.
+Todas las peticiones entran por el **API Gateway** (`http://<ip de minikube>:30080`), el único punto de entrada del sistema.
 
-## Cómo ejecutarlas (recomendado: con Docker, sin instalar nada)
-Locust corre en su propio contenedor (servicio `locust` del `docker-compose.yml`, perfil `pruebas`), dentro de la
-misma red que el sistema, y entra por el gateway igual que un cliente externo. Así todos usan la misma versión
-de Locust (la de `requirements.txt`). Todos los comandos se ejecutan **desde la carpeta de la implementación**
-(`3.Implementación e Integración/`):
+## Cómo ejecutarlas
+Locust corre en su propio contenedor, sin instalar nada, conectado a la red `minikube`, y entra por el gateway igual que
+un cliente externo. Así todos usan la misma versión de Locust (la de `requirements.txt`). Con el sistema ya desplegado
+(ver `k8s/README.md`), **desde la carpeta de la implementación** (`3.Implementación e Integración/`):
 ```bash
-# 1) Levantar el sistema y esperar a que todos los servicios estén sanos
-cp .env.example .env                 # solo la primera vez
-docker compose up -d --build --wait
+docker build -t locust-pruebas ./pruebas_rendimiento      # solo la primera vez
+docker run --rm locust-pruebas --lista                    # ver las 45 pruebas
+curl -s http://$(minikube ip):30080/health                # comprobar que el sistema responde
 
-# 2) Ejecutar las pruebas (los argumentos son los de ejecutar_pruebas.py)
-docker compose run --rm locust                                     # ver las 45 pruebas
-docker compose run --rm locust --integrante 1 --rapido             # las 15 del integrante 1, 30 s cada una (comprobar)
-docker compose run --rm locust --integrante 1                      # las 15 completas del integrante 1 (~40 min)
-docker compose run --rm locust --solo P02 P10                      # solo algunas
-docker compose run --rm locust --integrante 1 --etiqueta Carlos/entrega4   # guarda en resultados/Carlos/entrega4/
+docker run --rm --network minikube -v "$PWD/pruebas_rendimiento/resultados:/pruebas/resultados" \
+  locust-pruebas --host http://$(minikube ip):30080 --integrante 2 --rapido
 ```
+Los argumentos del final son los de `ejecutar_pruebas.py`:
+
+| Argumentos | Qué hace |
+|---|---|
+| `--integrante 2 --rapido` | las 15 del integrante 2, 30 s cada una (comprobar) |
+| `--integrante 2` | las 15 completas del integrante 2 (~40 min) |
+| `--solo P16 P25` | solo algunas |
+| `--integrante 2 --etiqueta Miguel/entrega4` | guarda en `resultados/Miguel/entrega4/` (reemplaza los que haya) |
+
 Los resultados quedan en `resultados/<etiqueta>/`: `Pxx.html` (gráficas), `Pxx_stats.csv`, `resumen.md` y
 `resumen.csv`. Se suben a GitHub, organizados igual para los tres integrantes, para poder comparar las entregas:
 ```
@@ -27,39 +31,16 @@ resultados/
 ├── Miguel/   entrega3/ (P16–P30)   entrega4/
 └── Samuel/   entrega3/ (P31–P45)   entrega4/
 ```
-`entrega3` son las pruebas con Docker Compose; `entrega4` las de Kubernetes con los recursos ajustados.
-Usa siempre `--etiqueta <Nombre>/<entrega>`; las corridas de prueba (`--rapido`) sin etiqueta
-quedan en `resultados/integranteN/` y no se suben (bórralas antes del commit).
+`entrega3` son las pruebas con Docker Compose (rama `Contenedores`); `entrega4` las de Kubernetes con los recursos ajustados.
+Las corridas sin etiqueta quedan en `resultados/integranteN/` y no se suben (bórralas antes del commit).
 
 **Importante:**
-- Si el sistema ya estaba levantado con una versión anterior y cambió algún `init.sql`, hay que recrear las bases de
-  datos antes de probar (**borra los datos locales**): `docker compose down -v && docker compose up -d --build --wait`.
-- Locust inicia sesión con `ADMIN_EMAIL` y `ADMIN_PASSWORD` del `.env`.
+- Las pruebas llenan las bases de datos: no las corras sobre el sistema que vas a mostrar. Para volver a los datos de
+  ejemplo, ver "Bajar todo" en `k8s/README.md`.
+- Locust inicia sesión con el administrador por defecto. Si se cambió, agrega al `docker run`
+  `-e LOCUST_EMAIL=... -e LOCUST_PASSWORD=...`.
 - En Linux, el contenedor escribe los resultados con el usuario de uid 1000 (el usuario normal en la mayoría de
   equipos). Si tu usuario tiene otro uid y aparece `Permission denied`, ejecuta `chmod a+w resultados`.
-
-### Contra Kubernetes (minikube) · Entrega 4
-Con el sistema desplegado en minikube (ver `k8s/README.md`), el gateway queda en el NodePort 30080 de la IP de
-minikube. El contenedor de Locust se conecta a la red `minikube` para llegar a esa IP. Desde la carpeta de la
-implementación:
-```bash
-docker compose build locust          # construye la imagen de Locust (solo la primera vez)
-minikube ip                          # normalmente 192.168.49.2
-curl -s http://$(minikube ip):30080/health
-
-docker run --rm --network minikube -v "$PWD/pruebas_rendimiento/resultados:/pruebas/resultados" \
-  3implementacineintegracin-locust --host http://$(minikube ip):30080 --integrante 2 --etiqueta Miguel/entrega4
-```
-Los argumentos después del nombre de la imagen son los mismos de `ejecutar_pruebas.py` (`--rapido`, `--solo`, ...).
-Conviene bajar el Docker Compose mientras tanto (`docker compose down`) para que no compita por la CPU.
-
-### Alternativa: sin Docker, con Python en tu máquina
-```bash
-# desde esta carpeta, con el sistema ya levantado
-pip install -r requirements.txt
-python ejecutar_pruebas.py --integrante 1 --rapido     # mismos argumentos que arriba
-```
-También se puede abrir la interfaz web de Locust: `locust -f locustfile.py --host http://localhost:8080`.
 
 ## Reparto
 Cada integrante tiene 15 pruebas con endpoints **distintos** a los de los otros dos (sin repetirse), con carga normal,
@@ -136,7 +117,7 @@ Antes de cada prueba, `locustfile.py` inicia sesión con el admin, crea (o reuti
 toma los productos / proveedor / cliente sembrados y carga stock inicial. Si algo de eso falla, la prueba se detiene
 con un mensaje claro (suele significar que el sistema no está levantado).
 Las pruebas de escritura crean datos con identificadores únicos (SKU, NIT, correos `loc-...@example.com`); tras varias
-ejecuciones la base crece. Para volver a empezar de cero: `docker compose down -v`.
+ejecuciones la base crece. Para volver a empezar de cero, ver "Bajar todo" en `k8s/README.md`.
 
 ## Comparación entre entregas
 Compara el `resumen.md` de `entrega3` (Docker Compose) con el de `entrega4` (Kubernetes con los recursos ajustados:

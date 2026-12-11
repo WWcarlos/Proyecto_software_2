@@ -1,17 +1,18 @@
 # Guía de ejecución para la sustentación
 
-Ciclo completo para levantar y probar el Sistema de Gestión de Inventarios, desde lo más básico
-hasta el despliegue en Kubernetes. Cada comando lleva una explicación de qué hace.
+Ciclo completo para levantar y probar el Sistema de Gestión de Inventarios en Kubernetes, desde lo más básico. Cada comando lleva una explicación de qué hace.
 
-Todas las peticiones externas entran por el **API Gateway** en `http://localhost:8080`, que es el
-único punto de entrada del sistema.
+Todas las peticiones externas entran por el **API Gateway**, que es el único punto de entrada del sistema:
+`http://<ip de minikube>:30080`.
 
 - Credenciales del admin (sembrado automáticamente): `admin@inventarios.com` / `Admin12345!`
 - Token entre servicios: `mi-token-super-secreto` (valor por defecto)
 
-Hay dos formas de ejecutar el sistema:
-- **Parte A — Docker Compose:** rápido, para desarrollo y para las pruebas de rendimiento.
-- **Parte B — Kubernetes (minikube):** la orquestación de la Entrega 4.
+La guía tiene dos partes:
+- **Parte A:** levantar y probar el sistema en Kubernetes (minikube).
+- **Parte B:** pruebas de rendimiento con Locust.
+
+La versión con Docker Compose quedó en la rama `Contenedores`.
 
 Trabaja siempre desde la carpeta de la implementación salvo que se diga lo contrario:
 ```bash
@@ -28,9 +29,10 @@ docker --version
 Confirma que Docker está instalado.
 
 ```bash
-docker compose version
+minikube version
+kubectl version --client
 ```
-Confirma que el plugin de Docker Compose está disponible.
+Confirma que minikube y kubectl están instalados.
 
 ```bash
 git status
@@ -44,198 +46,11 @@ Trae los últimos cambios del repositorio antes de empezar, para tener la versi�
 
 ---
 
-# PARTE A · Ejecutar con Docker Compose
+# PARTE A · Ejecutar con Kubernetes (minikube)
 
-## A1. Preparar variables de entorno
+Kubernetes es la orquestación del sistema (RNF04).
 
-```bash
-cp .env.example .env
-```
-Crea el archivo `.env` (con secretos y credenciales) a partir de la plantilla. El `.env` no se sube a GitHub.
-Sin este archivo, el compose usa valores por defecto igualmente, pero es la forma correcta.
-
-```bash
-cat .env
-```
-Muestra los valores cargados: el admin es `admin@inventarios.com` / `Admin12345!`.
-
-## A2. Levantar todo el sistema
-
-```bash
-docker compose up --build
-```
-Construye las imágenes de los 8 servicios y levanta los 15 contenedores (8 microservicios + 7 bases de datos MySQL).
-La primera vez tarda varios minutos (descarga MySQL y Python). Deja esta terminal abierta: muestra los logs.
-
-Para levantarlo en segundo plano (y seguir usando la terminal):
-```bash
-docker compose up --build -d
-```
-La `-d` ("detached") lo ejecuta en segundo plano.
-
-## A3. Verificar que está arriba
-
-```bash
-docker compose ps
-```
-Lista los contenedores y su estado. Todos deben aparecer como `running` y los que tienen healthcheck como `healthy`.
-
-```bash
-curl -s localhost:8080/health
-```
-Pregunta por la salud del gateway. Debe responder con estado `ok`. Si falla, el sistema aún no terminó de levantar.
-
-## A4. Probar los endpoints por el gateway
-
-```bash
-curl -s -X POST localhost:8080/usuarios/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@inventarios.com","password":"Admin12345!"}'
-```
-Inicia sesión como admin. Devuelve un `access_token` (JWT) que se usa en las demás peticiones.
-
-Para guardar el token en una variable automáticamente:
-```bash
-TOKEN=$(curl -s -X POST localhost:8080/usuarios/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@inventarios.com","password":"Admin12345!"}' \
-  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
-echo "$TOKEN"
-```
-El `echo` confirma que el token no está vacío.
-
-Consultas a los servicios (todas con el token en la cabecera `Authorization`):
-```bash
-curl -s localhost:8080/productos/   -H "Authorization: Bearer $TOKEN"
-```
-Lista los productos. Es el servicio del integrante 3.
-
-```bash
-curl -s localhost:8080/proveedores/ -H "Authorization: Bearer $TOKEN"
-```
-Lista los proveedores.
-
-```bash
-curl -s localhost:8080/logistica/envios -H "Authorization: Bearer $TOKEN"
-```
-Lista los envíos de logística.
-
-```bash
-curl -s localhost:8080/inventarios/saldos -H "Authorization: Bearer $TOKEN"
-```
-Consulta los saldos de inventario (servicio del integrante 2).
-
-```bash
-curl -s localhost:8080/compras/ordenes -H "Authorization: Bearer $TOKEN"
-```
-Lista las órdenes de compra (servicio del integrante 1).
-
-Documentación Swagger de cada servicio (abrir en el navegador):
-```
-http://localhost:8080/productos/docs
-http://localhost:8080/proveedores/docs
-http://localhost:8080/logistica/docs
-http://localhost:8080/inventarios/docs
-http://localhost:8080/analitica/docs
-```
-
-## A5. Comandos útiles mientras corre
-
-```bash
-docker compose logs -f gateway
-```
-Muestra en vivo los logs del gateway (cambia `gateway` por otro servicio). `Ctrl+C` para salir del visor.
-
-```bash
-docker compose logs productos
-```
-Logs de un servicio concreto (sin seguimiento en vivo).
-
-```bash
-docker stats
-```
-Uso de CPU y memoria de cada contenedor en tiempo real. Útil para mostrar carga durante las pruebas.
-
-## A6. Apagar
-
-```bash
-docker compose down
-```
-Detiene y elimina los contenedores, pero **conserva** los datos de las bases (volúmenes).
-
-```bash
-docker compose down -v
-```
-Igual que el anterior pero **borra también los volúmenes**: las bases quedan vacías y al volver a levantar
-se recrean desde los `init.sql` (datos de ejemplo limpios). Útil para empezar de cero antes de medir rendimiento.
-
----
-
-# PARTE B · Pruebas de rendimiento (Locust)
-
-Requiere el sistema levantado (Parte A) y respondiendo en `http://localhost:8080`.
-
-```bash
-cd pruebas_rendimiento
-```
-Entra a la carpeta de las pruebas.
-
-```bash
-python3 -m venv .venv
-```
-Crea un entorno virtual de Python aislado (para no mezclar dependencias con el sistema).
-
-```bash
-source .venv/bin/activate
-```
-Activa el entorno. El prompt mostrará `(.venv)`. A partir de aquí `python` y `pip` apuntan al entorno.
-
-```bash
-pip install -r requirements.txt
-```
-Instala Locust (la herramienta de pruebas de carga).
-
-```bash
-python ejecutar_pruebas.py --lista
-```
-Muestra la tabla de las 45 pruebas (15 por integrante) sin ejecutar nada.
-
-```bash
-python ejecutar_pruebas.py --integrante 3 --rapido
-```
-Corre las 15 pruebas del integrante 3 pero cortas (30 s cada una), solo para comprobar que funcionan.
-
-```bash
-python ejecutar_pruebas.py --integrante 3
-```
-Corre las 15 pruebas del integrante 3 completas, con las duraciones reales del documento (~40 min).
-Genera la evidencia en `resultados/integrante3/`: un HTML con gráficas por prueba, CSV y un `resumen.md`
-con las métricas (p95, fallos, etc.) y la columna Cumple SÍ/NO (criterio RNF06: p95 < 2000 ms y fallos ≤ 1%).
-
-```bash
-python ejecutar_pruebas.py --solo P31 P44
-```
-Corre solo algunas pruebas por su identificador.
-
-Interfaz gráfica de Locust (en el navegador), para una prueba concreta:
-```bash
-locust -f locustfile.py --host http://localhost:8080 ProductosLectura
-```
-Luego abrir `http://localhost:8089`, poner número de usuarios y velocidad, y pulsar Start.
-`ProductosLectura` es el nombre de la clase del escenario; se puede cambiar por otro.
-
-```bash
-deactivate
-```
-Sale del entorno virtual cuando termines.
-
----
-
-# PARTE C · Ejecutar con Kubernetes (minikube)
-
-Kubernetes es la orquestación de la Entrega 4 (RNF04). Docker Compose solo es apoyo local.
-
-## C1. Arrancar el cluster
+## A1. Arrancar el cluster
 
 ```bash
 minikube start
@@ -252,35 +67,41 @@ kubectl get nodes
 ```
 Lista los nodos del cluster. Debe aparecer `minikube` en estado `Ready`.
 
-## C2. Construir y cargar las imágenes
+## A2. Construir y cargar las imágenes
 
 Importante: minikube usa el runtime **containerd**, así que NO se puede usar `docker build` dentro de
 `minikube docker-env`. Se construye en el Docker del equipo y luego se carga en minikube.
 
 ```bash
+docker build -t ms-gateway:local ./ms-gateway
+docker build -t ms-usuarios:local ./ms-usuarios
+docker build -t ms-compras:local ./ms-compras
 docker build -t ms-productos:local ./ms-productos
-```
-Construye la imagen del servicio productos en el Docker del equipo.
-
-```bash
-minikube image load ms-productos:local
-```
-Carga esa imagen dentro de minikube para que el cluster la pueda usar.
-
-Repetir para los otros dos servicios del integrante 3:
-```bash
 docker build -t ms-proveedores:local ./ms-proveedores
-minikube image load ms-proveedores:local
+docker build -t ms-inventarios:local ./ms-inventarios
 docker build -t ms-logistica:local ./ms-logistica
-minikube image load ms-logistica:local
+docker build -t ms-analitica:local ./ms-analitica
 ```
+Construye la imagen de cada uno de los 8 servicios en el Docker del equipo. Tarda varios minutos la primera vez.
+
+```bash
+minikube image load ms-gateway:local
+minikube image load ms-usuarios:local
+minikube image load ms-compras:local
+minikube image load ms-productos:local
+minikube image load ms-proveedores:local
+minikube image load ms-inventarios:local
+minikube image load ms-logistica:local
+minikube image load ms-analitica:local
+```
+Carga esas imágenes dentro de minikube para que el cluster las pueda usar.
 
 ```bash
 minikube image ls | grep ms-
 ```
-Lista las imágenes cargadas en minikube. Deben aparecer `ms-productos:local`, `ms-proveedores:local` y `ms-logistica:local`.
+Lista las imágenes cargadas en minikube. Deben aparecer las 8 (`ms-gateway:local`, `ms-usuarios:local`, etc.).
 
-## C3. Desplegar los manifiestos
+## A3. Desplegar los manifiestos
 
 ```bash
 cd k8s
@@ -291,12 +112,13 @@ Entra a la carpeta con los manifiestos de Kubernetes.
 kubectl apply -f .
 ```
 Aplica todos los archivos `.yaml` de la carpeta: crea la configuración común (ConfigMap + Secret),
-las bases de datos (con su volumen y su init.sql) y los microservicios (con 2 réplicas cada uno) y sus Services.
+las bases de datos (con su volumen y su init.sql) y los microservicios (con 2 o 3 réplicas cada uno) y sus Services.
 
 ```bash
 kubectl get pods
 ```
-Lista los pods. Espera a que todos estén `Running` y `READY 1/1` (MySQL tarda un poco en el primer arranque).
+Lista los pods. Espera a que todos estén `Running` y `READY 1/1` (MySQL tarda un poco en el primer arranque,
+y algunos servicios pueden reiniciarse 1 o 2 veces mientras su base de datos termina de arrancar).
 
 ```bash
 kubectl get pods -w
@@ -313,49 +135,49 @@ kubectl get deployments
 ```
 Lista los Deployments y cuántas réplicas tiene cada uno.
 
-## C4. Probar un servicio
+## A4. Probar por el gateway
 
-Como los servicios son internos (ClusterIP), se reenvía su puerto al equipo para probarlos de forma aislada.
-
-```bash
-kubectl port-forward svc/productos 8000:8000
-```
-Conecta el puerto 8000 del equipo con el Service productos del cluster.
-Este comando se queda ocupando la terminal mientras el túnel está abierto; deja esa terminal abierta.
-
-En OTRA terminal:
-```bash
-curl -s localhost:8000/health
-```
-Salud del servicio productos. Debe responder estado `ok`.
+Todo entra por el gateway. Es el único servicio expuesto, en el puerto 30080 del cluster:
 
 ```bash
-curl -s localhost:8000/ -H "X-Service-Token: mi-token-super-secreto"
+GW=http://$(minikube ip):30080
+curl -s $GW/health
 ```
-Lista los productos leídos de su base de datos MySQL. Dentro del cluster los servicios se autentican
-con el token de servicio en la cabecera `X-Service-Token`.
+Guarda la dirección del gateway y pregunta por su salud. Debe responder estado `ok`.
 
-Para probar los otros dos (cada uno en su propio port-forward):
+Si esa IP no responde desde tu equipo (pasa en Windows y Mac), abre un túnel en otra terminal, déjalo abierto y usa
+`GW=http://localhost:8080`:
 ```bash
-kubectl port-forward svc/proveedores 8001:8000
-# en otra terminal:
-curl -s localhost:8001/health
-curl -s localhost:8001/ -H "X-Service-Token: mi-token-super-secreto"
+kubectl port-forward svc/gateway 8080:8000
 ```
-```bash
-kubectl port-forward svc/logistica 8002:8000
-# en otra terminal:
-curl -s localhost:8002/health
-curl -s localhost:8002/clientes -H "X-Service-Token: mi-token-super-secreto"
-```
-Para cerrar un port-forward, `Ctrl+C` en su terminal.
 
-## C5. Escalado (RNF05)
+Iniciar sesión y guardar el token:
+```bash
+TOKEN=$(curl -s -X POST $GW/usuarios/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@inventarios.com","password":"Admin12345!"}' \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+```
+
+Consultar los servicios (ya traen datos de ejemplo):
+```bash
+curl -s $GW/productos/ -H "Authorization: Bearer $TOKEN"
+curl -s $GW/proveedores/ -H "Authorization: Bearer $TOKEN"
+curl -s $GW/logistica/paquetes -H "Authorization: Bearer $TOKEN"
+curl -s $GW/inventarios/saldos -H "Authorization: Bearer $TOKEN"
+curl -s $GW/inventarios/alertas/stock-minimo -H "Authorization: Bearer $TOKEN"
+curl -s $GW/analitica/dashboard -H "Authorization: Bearer $TOKEN"
+```
+Las órdenes de compra y los envíos empiezan vacíos: se crean durante la demostración.
+
+La documentación Swagger de cada servicio está en `http://<ip de minikube>:30080/<servicio>/docs`.
+
+## A5. Escalado (RNF05)
 
 ```bash
 kubectl scale deployment/productos --replicas=4
 ```
-Sube el servicio productos de 2 a 4 réplicas (copias que atienden en paralelo). Demuestra el escalado horizontal.
+Sube el servicio productos de 3 a 4 réplicas (copias que atienden en paralelo). Demuestra el escalado horizontal.
 
 ```bash
 kubectl get pods -l app=productos
@@ -363,11 +185,11 @@ kubectl get pods -l app=productos
 Muestra solo los pods de productos; deben verse las 4 réplicas.
 
 ```bash
-kubectl scale deployment/productos --replicas=2
+kubectl scale deployment/productos --replicas=3
 ```
-Vuelve a 2 réplicas.
+Vuelve a las 3 réplicas del manifiesto.
 
-## C6. Comandos útiles de diagnóstico
+## A6. Comandos útiles de diagnóstico
 
 ```bash
 kubectl describe pod NOMBRE_DEL_POD
@@ -382,14 +204,16 @@ Muestra los logs de un pod (lo que imprime el servicio).
 ```bash
 kubectl logs -l app=productos
 ```
-Logs de todos los pods con la etiqueta productos.
+Logs de todos los pods con la etiqueta productos (las últimas líneas de cada uno).
 
-## C7. Bajar y apagar
+## A7. Bajar y apagar
 
 ```bash
 kubectl delete -f .
 ```
-Elimina del cluster todos los recursos creados desde la carpeta k8s (deployments, services, configmaps, etc.).
+Elimina del cluster todos los recursos creados desde la carpeta k8s (deployments, services, volúmenes, etc.).
+Si quieres empezar con los datos de ejemplo limpios, revisa "Bajar todo" en [k8s/README.md](k8s/README.md): si minikube
+se reinició desde el despliegue, los datos viejos quedan en el disco.
 
 ```bash
 minikube stop
@@ -403,29 +227,57 @@ Borra el cluster por completo (solo si quieres empezar de cero; hay que volver a
 
 ---
 
+# PARTE B · Pruebas de rendimiento (Locust)
+
+Requiere el sistema desplegado en minikube (Parte A). Locust corre en su propio contenedor, sin instalar nada, y entra
+por el gateway. Los comandos se ejecutan desde la carpeta de la implementación (si estás en `k8s`, vuelve con `cd ..`).
+
+**Ojo:** las pruebas crean bodegas, productos y millones de unidades. No las corras sobre el sistema que vas a mostrar;
+si ya lo hiciste, vuelve a los datos de ejemplo con A7.
+
+```bash
+docker build -t locust-pruebas ./pruebas_rendimiento
+```
+Construye la imagen de Locust (solo la primera vez).
+
+```bash
+docker run --rm locust-pruebas --lista
+```
+Muestra la tabla de las 45 pruebas (15 por integrante) sin ejecutar nada.
+
+```bash
+docker run --rm --network minikube -v "$PWD/pruebas_rendimiento/resultados:/pruebas/resultados" \
+  locust-pruebas --host http://$(minikube ip):30080 --integrante 3 --rapido
+```
+Corre las 15 pruebas del integrante 3 pero cortas (30 s cada una), solo para comprobar que funcionan.
+
+```bash
+docker run --rm --network minikube -v "$PWD/pruebas_rendimiento/resultados:/pruebas/resultados" \
+  locust-pruebas --host http://$(minikube ip):30080 --integrante 3
+```
+Corre las 15 pruebas del integrante 3 completas, con las duraciones reales del documento (~40 min).
+Genera la evidencia en `pruebas_rendimiento/resultados/integrante3/`: un HTML con gráficas por prueba, CSV y un
+`resumen.md` con las métricas (p95, fallos, etc.) y la columna Cumple SÍ/NO (criterio RNF06: p95 < 2000 ms y fallos ≤ 1%).
+Los resultados definitivos ya están en `pruebas_rendimiento/resultados/<Nombre>/`.
+
+```bash
+docker run --rm --network minikube -v "$PWD/pruebas_rendimiento/resultados:/pruebas/resultados" \
+  locust-pruebas --host http://$(minikube ip):30080 --solo P31 P44
+```
+Corre solo algunas pruebas por su identificador. Más detalles en [pruebas_rendimiento/readme](pruebas_rendimiento/readme).
+
+---
+
 # Resumen rápido (el ciclo mínimo para la demo)
 
-**Docker Compose:**
-```bash
-cd "3.Implementación e Integración"
-cp .env.example .env
-docker compose up --build -d
-curl -s localhost:8080/health
-# login + consultas (ver A4)
-docker compose down
-```
-
-**Kubernetes:**
 ```bash
 minikube start
 cd "3.Implementación e Integración"
-docker build -t ms-productos:local ./ms-productos && minikube image load ms-productos:local
-docker build -t ms-proveedores:local ./ms-proveedores && minikube image load ms-proveedores:local
-docker build -t ms-logistica:local ./ms-logistica && minikube image load ms-logistica:local
+# construir y cargar las 8 imágenes (ver A2; solo la primera vez o si cambió el código)
 cd k8s
 kubectl apply -f .
 kubectl get pods -w
-# probar con port-forward (ver C4)
-kubectl delete -f .
+curl -s http://$(minikube ip):30080/health
+# login + consultas (ver A4)
 minikube stop
 ```

@@ -5,7 +5,7 @@ Los contratos de cada API son los de `2.Diseño y Arquitectura/Contratos/`; cada
 
 ## Arquitectura
 ```
-cliente ──► gateway :8080 ──┬─► usuarios ──► usuarios-db       (login, JWT, roles, permisos, recuperación de contraseña)
+cliente ─► gateway :30080 ──┬─► usuarios ──► usuarios-db       (login, JWT, roles, permisos, recuperación de contraseña)
  (único puerto publicado)   ├─► compras ───► compras-db        (órdenes, recepciones)
                             ├─► productos ─► productos-db      (productos, precio, proveedores, categorías)
                             ├─► proveedores► proveedores-db
@@ -15,41 +15,69 @@ cliente ──► gateway :8080 ──┬─► usuarios ──► usuarios-db  
 ```
 - El gateway valida el JWT con `usuarios` en cada petición y reenvía la identidad (`X-User-*`, `X-Usuario-Id`)
   y el `X-Service-Token`. Los tokens cerrados con logout se rechazan.
-- Llamadas REST entre servicios (por nombre en la red):
+- Llamadas REST entre servicios (por el nombre de su Service en Kubernetes):
   Compras → Productos / Proveedores / Inventarios · Inventarios → Productos · Logística → Inventarios ·
   Productos → Proveedores · Analítica → Inventarios / Productos (reportes).
 - Eventos de dominio, enviados por REST a `POST /analitica/eventos` (no se usa broker de mensajes):
   `movimiento.registrado` y `stock.bajo` (Inventarios), `orden.recibida` (Compras), `envio.creado` (Logística).
-- Cada servicio tiene su propia base de datos, sin puertos publicados; solo el gateway se expone.
+- Cada servicio tiene su propia base de datos, accesible solo dentro del cluster; únicamente el gateway se expone (NodePort 30080).
 
 ## Levantar
+El sistema se despliega en **Kubernetes (minikube)**, desde esta carpeta:
 ```bash
-cp .env.example .env        # cambia los valores (el .env no se sube a GitHub)
-docker compose up --build
+minikube start
+
+# Construir las imágenes
+docker build -t ms-gateway:local ./ms-gateway
+docker build -t ms-usuarios:local ./ms-usuarios
+docker build -t ms-compras:local ./ms-compras
+docker build -t ms-productos:local ./ms-productos
+docker build -t ms-proveedores:local ./ms-proveedores
+docker build -t ms-inventarios:local ./ms-inventarios
+docker build -t ms-logistica:local ./ms-logistica
+docker build -t ms-analitica:local ./ms-analitica
+
+# Cargarlas en minikube
+minikube image load ms-gateway:local
+minikube image load ms-usuarios:local
+minikube image load ms-compras:local
+minikube image load ms-productos:local
+minikube image load ms-proveedores:local
+minikube image load ms-inventarios:local
+minikube image load ms-logistica:local
+minikube image load ms-analitica:local
+
+# Desplegar
+kubectl apply -f k8s
+kubectl get pods -w         # esperar a que todos queden Running
 ```
-Si cambió algún `init.sql` (tablas o datos de ejemplo), hay que recrear las bases de datos. **Borra los datos locales:**
+Todo entra por el gateway, en `http://<ip de minikube>:30080/<servicio>/...`, por ejemplo:
 ```bash
-docker compose down -v && docker compose up --build
-```
-Todo entra por `http://localhost:8080/<servicio>/...`, por ejemplo:
-```bash
-curl -s -X POST localhost:8080/usuarios/auth/login -H 'Content-Type: application/json' \
+GW=http://$(minikube ip):30080
+curl -s -X POST $GW/usuarios/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"admin@inventarios.com","password":"Admin12345!"}'
-curl -s localhost:8080/productos/ -H "Authorization: Bearer $TOKEN"
+curl -s $GW/productos/ -H "Authorization: Bearer $TOKEN"      # TOKEN = access_token del login
 ```
-Documentación Swagger: `http://localhost:8080/<servicio>/docs` para los 7 servicios
+Documentación Swagger: `http://<ip de minikube>:30080/<servicio>/docs` para los 7 servicios
 (usuarios, compras, productos, proveedores, inventarios, logistica, analitica).
+
+- Paso a paso, con cada comando explicado: [GUIA_EJECUCION.md](GUIA_EJECUCION.md).
+- Manifiestos, recursos, escalado y cómo reiniciar los datos: [k8s/README.md](k8s/README.md).
+
+La versión con Docker Compose quedó en la rama `Contenedores`.
 
 ## Pruebas de rendimiento (Locust)
 Cada integrante ejecuta sus 15 pruebas desde un contenedor de Locust (no hay que instalar nada), con el sistema levantado:
 ```bash
-docker compose run --rm locust --integrante 1 --rapido    # comprobar que funcionan (30 s por prueba)
-docker compose run --rm locust --integrante 1             # las 15 completas (~40 min)
+docker build -t locust-pruebas ./pruebas_rendimiento      # solo la primera vez
+docker run --rm --network minikube -v "$PWD/pruebas_rendimiento/resultados:/pruebas/resultados" \
+  locust-pruebas --host http://$(minikube ip):30080 --integrante 1 --rapido
 ```
-Detalles, reparto de las 45 pruebas y criterios en [pruebas_rendimiento/readme](pruebas_rendimiento/readme).
+Sin `--rapido` corren completas (~40 min). Detalles, reparto de las 45 pruebas y criterios en
+[pruebas_rendimiento/readme](pruebas_rendimiento/readme).
 
 ## Usuarios, roles y permisos
-Al arrancar, Usuarios crea el administrador (`ADMIN_EMAIL` / `ADMIN_PASSWORD` del `.env`) y dos roles:
+Al arrancar, Usuarios crea el administrador (`ADMIN_EMAIL` en `k8s/usuarios-deployment.yaml` y `ADMIN_PASSWORD` en `k8s/config.yaml`) y dos roles:
 
 | Permiso | ADMIN | BODEGUERO |
 |---|:-:|:-:|
@@ -62,9 +90,9 @@ Las consultas (GET) solo requieren sesión; las operaciones de escritura exigen 
 
 **Recuperar contraseña** (no hay servidor de correo: el envío se simula en el log de Usuarios):
 ```bash
-curl -s -X POST localhost:8080/usuarios/auth/recuperar -H 'Content-Type: application/json' -d '{"email":"admin@inventarios.com"}'
-docker compose logs usuarios | grep "CORREO SIMULADO"     # muestra el código de 6 dígitos (válido 15 min, un solo uso)
-curl -s -X POST localhost:8080/usuarios/auth/restablecer -H 'Content-Type: application/json' \
+curl -s -X POST $GW/usuarios/auth/recuperar -H 'Content-Type: application/json' -d '{"email":"admin@inventarios.com"}'
+kubectl logs -l app=usuarios --tail=-1 | grep "CORREO SIMULADO"   # muestra el código de 6 dígitos (válido 15 min, un solo uso)
+curl -s -X POST $GW/usuarios/auth/restablecer -H 'Content-Type: application/json' \
   -d '{"email":"admin@inventarios.com","codigo":"123456","password_nueva":"NuevaClave123!"}'
 ```
 También: `POST /usuarios/auth/logout` (cierra la sesión) y `PUT /usuarios/auth/password` (cambio de contraseña).
@@ -80,20 +108,17 @@ También: `POST /usuarios/auth/logout` (cierra la sesión) y `PUT /usuarios/auth
 - **Analítica:** indicadores diarios por dimensión (`/indicadores`, serie en `/indicadores/{nombre}`), reporte de
   inventario JSON/CSV, existencias, valorización, rotación (mayor y menor) y `/dashboard`.
 
-## Nombres de los contenedores y escalado
-Cada contenedor tiene el nombre de su servicio (`gateway`, `usuarios`, `usuarios-db`, `inventarios`, …), así que se
-pueden usar directamente, por ejemplo `docker logs inventarios`. Locust no tiene nombre fijo porque se crea y se borra
-en cada corrida.
-
-Por tener nombre fijo, Docker Compose no puede crear réplicas (`--scale`); el escalado horizontal de los servicios se
-hace con réplicas en Kubernetes. En Compose, la capacidad de cada servicio se ajusta con los workers e hilos de gunicorn
-(`GUNICORN_WORKERS` y `GUNICORN_THREADS` en el `.env`; Usuarios y Compras usan 1 worker con 8 hilos porque al arrancar
-crean las tablas y los datos iniciales).
+## Escalado
+Cada servicio se escala por separado con réplicas, por ejemplo `kubectl scale deployment/inventarios --replicas=4`
+(ver [k8s/README.md](k8s/README.md)). Además, cada réplica atiende varias peticiones a la vez con los workers e hilos de
+gunicorn (`GUNICORN_WORKERS` y `GUNICORN_THREADS`); Usuarios y Compras usan 1 worker con 8 hilos porque al arrancar crean
+las tablas y los datos iniciales.
 
 ## Estructura
 ```
-docker-compose.yml     único compose (apoyo local; Kubernetes queda fuera del alcance por ahora)
-.env.example           variables y secretos
+k8s/                   manifiestos de Kubernetes (configuración, secretos, bases y servicios) y su README
+GUIA_EJECUCION.md      guía paso a paso para levantar y probar el sistema
+docker-compose.yml     apoyo para desarrollo local, junto con .env.example; no se usa en el despliegue
 ms-gateway/            API Gateway propio
 ms-<servicio>/         código, Dockerfile, init.sql (si aplica) y <servicio>.yaml (contrato OpenAPI)
 pruebas_rendimiento/   pruebas con Locust, 15 por integrante, y su Dockerfile (ver su readme)
