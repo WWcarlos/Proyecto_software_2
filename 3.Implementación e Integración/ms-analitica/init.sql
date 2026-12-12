@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS EVENTO_RECIBIDO (
     tipo_movimiento VARCHAR(40) NULL,
     payload JSON NOT NULL,
     recibido_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_evento_tipo_fecha (tipo_evento, recibido_en)
+    INDEX idx_evento_tipo_fecha (tipo_evento, recibido_en),
+    INDEX idx_evento_destino (tipo_evento, bodega_destino_id, producto_id, cantidad),
+    INDEX idx_evento_origen (tipo_evento, bodega_origen_id, producto_id, cantidad)
 ) ENGINE=InnoDB;
 
 -- Indicadores calculados a partir de los eventos: un valor por día (periodo) y por dimensión.

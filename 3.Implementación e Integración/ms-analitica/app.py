@@ -21,6 +21,7 @@ DB_PORT = int(os.getenv("DB_PORT", 3306))
 DB_USER = os.getenv("DB_USER", "root")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "clave")
 DB_NAME = os.getenv("DB_NAME", "bd_analitica")
+DB_POOL_SIZE = int(os.getenv("GUNICORN_THREADS", 4))
 API_TOKEN = os.getenv("token", "mi-token-super-secreto")
 
 # Los reportes de existencias y valorización consultan por REST a los servicios dueños de los datos
@@ -36,6 +37,8 @@ def get_db():
         user=DB_USER,
         password=DB_PASSWORD,
         database=DB_NAME,
+        pool_name="analitica",
+        pool_size=DB_POOL_SIZE,
     )
 
 
@@ -334,7 +337,7 @@ def movimientos_periodo(columna_bodega, bodega_id, desde, hasta):
     if hasta:
         sql += " AND DATE(recibido_en) <= %s"
         params.append(hasta)
-    sql += f" GROUP BY producto_id, {columna_bodega}"
+    sql += f" GROUP BY {columna_bodega}, producto_id"
     db = get_db()
     cur = db.cursor(dictionary=True)
     try:

@@ -6,18 +6,18 @@ Criterio: p95 < 2000 ms y fallos ≤ 1.0 % (RNF06).
 
 | ID | Escenario | Tipo | Usuarios | Peticiones | Fallos % | RPS | Mediana ms | p95 ms | p99 ms | Máx ms | Cumple |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|:--:|
-| P16 | Consulta de saldos y alertas | Carga normal | 20 | 2264 | 0.0 | 19.0 | 33 | 40 | 45 | 66 | SÍ |
-| P17 | Consulta de bodegas y movimientos | Carga normal | 20 | 2273 | 0.0 | 19.1 | 35 | 53 | 58 | 77 | SÍ |
-| P18 | Definir stock mínimo y consultar alertas | Carga normal | 20 | 2199 | 0.0 | 18.5 | 63 | 260 | 450 | 780 | SÍ |
-| P19 | Movimientos de ENTRADA | Carga normal | 20 | 2125 | 0.0 | 17.8 | 110 | 140 | 170 | 256 | SÍ |
-| P20 | Movimientos de SALIDA | Carga normal | 20 | 2121 | 0.0 | 17.8 | 110 | 150 | 190 | 409 | SÍ |
-| P21 | Traslados entre bodegas | Carga normal | 20 | 2073 | 0.0 | 17.4 | 110 | 330 | 550 | 835 | SÍ |
-| P22 | Consulta de indicadores (Analítica) | Carga normal | 20 | 2278 | 0.0 | 19.1 | 33 | 39 | 43 | 55 | SÍ |
-| P23 | Reportes de inventario JSON y CSV | Carga normal | 10 | 1069 | 0.0 | 9.0 | 73 | 99 | 110 | 114 | SÍ |
-| P24 | Recepción de eventos (Analítica) | Carga normal | 30 | 3328 | 0.0 | 27.9 | 43 | 94 | 180 | 367 | SÍ |
-| P25 | Consulta de saldos con carga pico | Carga pico | 100 | 17224 | 0.0 | 96.1 | 25 | 46 | 94 | 259 | SÍ |
-| P26 | Movimientos mixtos con carga pico | Carga pico | 80 | 6488 | 0.0 | 36.2 | 1100 | 5800 | 9400 | 12399 | NO |
-| P27 | Recepción de eventos con carga pico | Carga pico | 150 | 16543 | 0.0 | 92.3 | 570 | 1200 | 1500 | 2183 | SÍ |
-| P28 | Reportes de inventario con carga pico | Carga pico | 60 | 5703 | 0.0 | 31.8 | 770 | 1600 | 1800 | 2169 | SÍ |
-| P29 | Estrés de movimientos concurrentes | Estrés | 200 | 8426 | 0.01 | 35.2 | 3700 | 16000 | 22000 | 26982 | NO |
-| P30 | Estrés de lectura Inventarios + Analítica | Estrés | 300 | 25912 | 0.01 | 108.2 | 1900 | 4600 | 6500 | 8890 | NO |
+| P16 | Consulta de saldos y alertas | Carga normal | 20 | 2318 | 0.0 | 19.5 | 19 | 24 | 32 | 106 | SÍ |
+| P17 | Consulta de bodegas y movimientos | Carga normal | 20 | 2280 | 0.0 | 19.1 | 19 | 23 | 28 | 38 | SÍ |
+| P18 | Definir stock mínimo y consultar alertas | Carga normal | 20 | 2275 | 0.0 | 19.1 | 29 | 44 | 51 | 115 | SÍ |
+| P19 | Movimientos de ENTRADA | Carga normal | 20 | 2235 | 0.0 | 18.8 | 56 | 73 | 82 | 107 | SÍ |
+| P20 | Movimientos de SALIDA | Carga normal | 20 | 2246 | 0.0 | 18.9 | 58 | 74 | 84 | 143 | SÍ |
+| P21 | Traslados entre bodegas | Carga normal | 20 | 2252 | 0.0 | 18.9 | 58 | 75 | 83 | 109 | SÍ |
+| P22 | Consulta de indicadores (Analítica) | Carga normal | 20 | 2314 | 0.0 | 19.4 | 19 | 24 | 28 | 47 | SÍ |
+| P23 | Reportes de inventario JSON y CSV | Carga normal | 10 | 1140 | 0.0 | 9.6 | 33 | 38 | 42 | 53 | SÍ |
+| P24 | Recepción de eventos (Analítica) | Carga normal | 30 | 3438 | 0.0 | 28.9 | 22 | 35 | 43 | 230 | SÍ |
+| P25 | Consulta de saldos con carga pico | Carga pico | 100 | 17331 | 0.0 | 96.7 | 19 | 35 | 48 | 148 | SÍ |
+| P26 | Movimientos mixtos con carga pico | Carga pico | 80 | 23964 | 0.0 | 133.7 | 70 | 220 | 350 | 744 | SÍ |
+| P27 | Recepción de eventos con carga pico | Carga pico | 150 | 25747 | 0.0 | 143.7 | 23 | 42 | 57 | 188 | SÍ |
+| P28 | Reportes de inventario con carga pico | Carga pico | 60 | 10125 | 0.0 | 56.5 | 41 | 60 | 85 | 121 | SÍ |
+| P29 | Estrés de movimientos concurrentes | Estrés | 200 | 31758 | 0.0 | 132.6 | 960 | 1600 | 1800 | 2453 | SÍ |
+| P30 | Estrés de lectura Inventarios + Analítica | Estrés | 300 | 75215 | 0.0 | 314.0 | 380 | 840 | 950 | 1176 | SÍ |
