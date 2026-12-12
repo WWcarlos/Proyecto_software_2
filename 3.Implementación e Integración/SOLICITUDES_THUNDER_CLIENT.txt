@@ -1,0 +1,317 @@
+SOLICITUDES PARA THUNDER CLIENT - Sistema de Gestion de Inventarios
+Todas las peticiones entran por el API Gateway (unico punto de entrada).
+
+  BASE URL (Docker Compose):   http://localhost:8080
+  BASE URL (Kubernetes):       http://<minikube ip>:30080
+                               (ejecuta "minikube ip" para saber la direccion)
+
+PASOS GENERALES:
+  1) Hacer el login (seccion 1) y copiar el "access_token" de la respuesta.
+  2) En las demas peticiones, agregar la cabecera:
+        Authorization : Bearer <access_token>
+  3) Las peticiones con cuerpo llevan la cabecera:
+        Content-Type : application/json
+
+Credenciales sembradas:
+  admin:     admin@inventarios.com     / Admin12345!
+  bodeguero: bodeguero@inventarios.com / Bodega12345!   (si esta la rama Frontend)
+
+ 1. AUTENTICACION (Usuarios) - integrante 1
+
+# 1.1 Login 
+POST http://localhost:8080/usuarios/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@inventarios.com",
+  "password": "Admin12345!"
+}
+
+# 1.2 Validar la sesion (lo que el gateway consulta en cada peticion)
+GET http://localhost:8080/usuarios/auth/validar
+Authorization: Bearer <access_token>
+
+# 1.3 Listar usuarios, roles y permisos
+GET http://localhost:8080/usuarios/
+Authorization: Bearer <access_token>
+
+GET http://localhost:8080/usuarios/roles
+Authorization: Bearer <access_token>
+
+GET http://localhost:8080/usuarios/permisos
+Authorization: Bearer <access_token>
+
+ 2. PRODUCTOS 
+
+# 2.1 Listar productos (paginado)
+GET http://localhost:8080/productos/?page=1&size=20
+Authorization: Bearer <access_token>
+
+# 2.2 Buscar productos por texto
+GET http://localhost:8080/productos/?q=caja
+Authorization: Bearer <access_token>
+
+# 2.3 Filtrar por categoria y por estado activo
+GET http://localhost:8080/productos/?categoria_id=2&activo=true
+Authorization: Bearer <access_token>
+
+# 2.4 Detalle de un producto
+GET http://localhost:8080/productos/1
+Authorization: Bearer <access_token>
+
+# 2.5 Crear un producto (requiere permiso productos.gestionar)
+POST http://localhost:8080/productos/
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "sku": "DEMO-001",
+  "nombre": "Producto de demostracion",
+  "descripcion": "Creado en la sustentacion",
+  "categoria_id": 2,
+  "unidad_medida_id": 1,
+  "precio": 3500,
+  "proveedor_ids": [1, 2]
+}
+
+# 2.6 Actualizar un producto
+PUT http://localhost:8080/productos/1
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "nombre": "Caja mediana (actualizada)",
+  "precio": 1800
+}
+
+# 2.7 Dar de baja un producto (baja logica: queda inactivo)
+DELETE http://localhost:8080/productos/1
+Authorization: Bearer <access_token>
+
+# 2.8 Categorias y unidades de medida
+GET http://localhost:8080/productos/categorias
+Authorization: Bearer <access_token>
+
+GET http://localhost:8080/productos/unidades-medida
+Authorization: Bearer <access_token>
+
+ 3. PROVEEDORES 
+
+# 3.1 Listar proveedores
+GET http://localhost:8080/proveedores/
+Authorization: Bearer <access_token>
+
+# 3.2 Filtrar por activos y buscar
+GET http://localhost:8080/proveedores/?activo=true&q=valle
+Authorization: Bearer <access_token>
+
+# 3.3 Detalle de un proveedor
+GET http://localhost:8080/proveedores/1
+Authorization: Bearer <access_token>
+
+# 3.4 Crear un proveedor
+POST http://localhost:8080/proveedores/
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "nit": "901555888-2",
+  "razon_social": "Suministros Demo S.A.",
+  "contacto_nombre": "Laura Gomez",
+  "email": "contacto@demo.co",
+  "telefono": "3015557788",
+  "condiciones_pago": "30 dias",
+  "plazo_entrega_dias": 4
+}
+
+# 3.5 Actualizar un proveedor
+PUT http://localhost:8080/proveedores/1
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "razon_social": "Empaques del Valle S.A. (actualizado)",
+  "plazo_entrega_dias": 6
+}
+
+# 3.6 Activar / desactivar un proveedor
+PATCH http://localhost:8080/proveedores/1/estado
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "activo": false
+}
+
+ 4. LOGISTICA 
+
+# 4.1 Listar clientes, paquetes y envios
+GET http://localhost:8080/logistica/clientes
+Authorization: Bearer <access_token>
+
+GET http://localhost:8080/logistica/paquetes
+Authorization: Bearer <access_token>
+
+GET http://localhost:8080/logistica/envios
+Authorization: Bearer <access_token>
+
+# 4.2 Crear un cliente
+POST http://localhost:8080/logistica/clientes
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "tipo_documento": "CC",
+  "numero_documento": "123456789",
+  "nombre": "Cliente Demo",
+  "direccion": "Calle 10 # 20-30",
+  "telefono": "3001112233",
+  "email": "cliente@demo.co"
+}
+
+# 4.3 Crear un paquete (usa el cliente_id que exista, p. ej. 1)
+POST http://localhost:8080/logistica/paquetes
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "cliente_id": 1,
+  "codigo_barras": "PKG-DEMO-001",
+  "peso_kg": 2.5,
+  "descripcion": "Paquete de demostracion"
+}
+
+# 4.4 Crear un envio (necesita un paquete_id creado y una bodega_origen_id)
+POST http://localhost:8080/logistica/envios
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "cliente_id": 1,
+  "bodega_origen_id": 1,
+  "destino": "Bogota",
+  "paquetes": [1]
+}
+
+# 4.5 Ver el detalle de un envio (con su historial de estados)
+GET http://localhost:8080/logistica/envios/1
+Authorization: Bearer <access_token>
+
+# 4.6 Cambiar el estado de un envio (maquina de estados)
+#     CREADO -> EN_PREPARACION -> DESPACHADO -> EN_RUTA -> ENTREGADO
+POST http://localhost:8080/logistica/envios/1/estado
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "estado": "EN_PREPARACION",
+  "observacion": "Listo para preparar"
+}
+
+# 4.7 Registrar insumos de un envio (INTEGRACION: Logistica -> Inventarios)
+#     Esto descuenta stock en Inventarios. Demuestra la comunicacion entre servicios.
+POST http://localhost:8080/logistica/envios/1/insumos
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "insumos": [
+    { "producto_id": 1, "bodega_id": 1, "cantidad": 2 }
+  ]
+}
+
+ 5. INVENTARIOS 
+
+# 5.1 Consultar saldos
+GET http://localhost:8080/inventarios/saldos
+Authorization: Bearer <access_token>
+
+# 5.2 Consultar alertas de stock minimo
+GET http://localhost:8080/inventarios/alertas/stock-minimo
+Authorization: Bearer <access_token>
+
+# 5.3 Listar bodegas
+GET http://localhost:8080/inventarios/bodegas
+Authorization: Bearer <access_token>
+
+# 5.4 Crear una bodega
+POST http://localhost:8080/inventarios/bodegas
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "codigo": "DEMO-01",
+  "nombre": "Bodega demostracion",
+  "ubicacion": "Sede principal"
+}
+
+# 5.5 Registrar un movimiento de ENTRADA (carga stock)
+POST http://localhost:8080/inventarios/movimientos
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "tipo": "ENTRADA",
+  "producto_id": 1,
+  "cantidad": 100,
+  "bodega_destino_id": 1,
+  "motivo": "Carga inicial demostracion"
+}
+
+ 6. COMPRAS 
+
+# 6.1 Listar ordenes de compra
+GET http://localhost:8080/compras/ordenes
+Authorization: Bearer <access_token>
+
+# 6.2 Crear una orden de compra
+#     (Compras valida el proveedor y el producto llamando a otros servicios)
+POST http://localhost:8080/compras/ordenes
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "proveedor_id": 1,
+  "detalles": [
+    { "producto_id": 1, "cantidad_solicitada": 10, "costo_unitario": 1200.50 }
+  ]
+}
+
+ 7. ANALITICA
+
+# 7.1 Consultar indicadores
+GET http://localhost:8080/analitica/indicadores
+Authorization: Bearer <access_token>
+
+# 7.2 Reporte de inventario (JSON y CSV)
+GET http://localhost:8080/analitica/reportes/inventario?formato=json
+Authorization: Bearer <access_token>
+
+GET http://localhost:8080/analitica/reportes/inventario?formato=csv
+Authorization: Bearer <access_token>
+
+ 8. PRUEBAS QUE LUCEN BIEN EN LA SUSTENTACION
+
+# 8.1 Seguridad: peticion SIN token -> debe responder 401
+GET http://localhost:8080/productos/
+   (no agregues la cabecera Authorization)
+
+# 8.2 Ruta inexistente -> debe responder 404
+GET http://localhost:8080/noexiste/x
+Authorization: Bearer <access_token>
+
+# 8.3 Validacion: crear producto sin campos obligatorios -> 422
+POST http://localhost:8080/productos/
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{
+  "nombre": "Sin SKU ni categoria"
+}
+
+# 8.4 Documentacion Swagger (abrir en el navegador, no en Thunder):
+#     http://localhost:8080/productos/docs
+#     http://localhost:8080/proveedores/docs
+#     http://localhost:8080/logistica/docs
+
+
