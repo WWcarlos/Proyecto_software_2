@@ -6,7 +6,7 @@ Los contratos de cada API son los de `2.Diseño y Arquitectura/Contratos/`; cada
 ## Arquitectura
 ```
 cliente ─► gateway :30080 ──┬─► usuarios ──► usuarios-db       (login, JWT, roles, permisos, recuperación de contraseña)
- (único puerto publicado)   ├─► compras ───► compras-db        (órdenes, recepciones)
+ (entrada a los servicios)  ├─► compras ───► compras-db        (órdenes, recepciones)
                             ├─► productos ─► productos-db      (productos, precio, proveedores, categorías)
                             ├─► proveedores► proveedores-db
                             ├─► inventarios► inventarios-db    (bodegas, saldos, movimientos, devoluciones, alertas)
@@ -20,7 +20,7 @@ cliente ─► gateway :30080 ──┬─► usuarios ──► usuarios-db    
   Productos → Proveedores · Analítica → Inventarios / Productos (reportes).
 - Eventos de dominio, enviados por REST a `POST /analitica/eventos` (no se usa broker de mensajes):
   `movimiento.registrado` y `stock.bajo` (Inventarios), `orden.recibida` (Compras), `envio.creado` (Logística).
-- Cada servicio tiene su propia base de datos, accesible solo dentro del cluster; únicamente el gateway se expone (NodePort 30080).
+- Cada servicio tiene su propia base de datos, accesible solo dentro del cluster; solo se exponen el gateway (NodePort 30080) y las páginas del frontend (30081).
 
 ## Levantar
 El sistema se despliega en **Kubernetes (minikube)**, desde esta carpeta:
@@ -36,6 +36,7 @@ docker build -t ms-proveedores:local ./ms-proveedores
 docker build -t ms-inventarios:local ./ms-inventarios
 docker build -t ms-logistica:local ./ms-logistica
 docker build -t ms-analitica:local ./ms-analitica
+docker build -t ms-frontend:local ./frontend
 
 # Cargarlas en minikube
 minikube image load ms-gateway:local
@@ -46,6 +47,7 @@ minikube image load ms-proveedores:local
 minikube image load ms-inventarios:local
 minikube image load ms-logistica:local
 minikube image load ms-analitica:local
+minikube image load ms-frontend:local
 
 # Desplegar
 kubectl apply -f k8s
@@ -66,6 +68,23 @@ Documentación Swagger: `http://<ip de minikube>:30080/<servicio>/docs` para los
 
 La versión con Docker Compose quedó en la rama `Contenedores`.
 
+## Frontend
+Páginas en HTML, CSS y JavaScript, sin librerías, en `http://<ip de minikube>:30081`. Las entrega un contenedor de nginx, que
+reenvía `/api/...` al gateway: el frontend no se conecta directamente a ningún microservicio.
+
+| Pantalla | Servicio | Qué permite |
+|---|---|---|
+| Inicio de sesión · Mi cuenta | Usuarios | entrar, salir, recuperar y cambiar la contraseña |
+| Panel · Reportes | Analítica | cifras, alertas de stock bajo (RF09), inventario (con CSV), valorización, rotación e indicadores |
+| Productos | Productos | productos con sus proveedores, filtros y categorías |
+| Proveedores | Proveedores | crear, editar, activar y desactivar |
+| Inventario · Bodegas | Inventarios | saldos, stock mínimo, entradas, salidas, traslados, ajustes, devoluciones y bodegas |
+| Compras | Compras | crear, emitir, cancelar y recibir órdenes |
+| Logística | Logística | clientes, paquetes, envíos con su historial de estados e insumos |
+| Usuarios | Usuarios | usuarios, roles y permisos (solo con `usuarios.gestionar`) |
+
+Cada usuario ve solo las acciones que su rol permite. El código está en `frontend/js/`, un archivo por tema; `app.js` tiene lo común.
+
 ## Pruebas de rendimiento (Locust)
 Cada integrante ejecuta sus 15 pruebas desde un contenedor de Locust (no hay que instalar nada), con el sistema levantado:
 ```bash
@@ -77,7 +96,8 @@ Sin `--rapido` corren completas (~40 min). Detalles, reparto de las 45 pruebas y
 [pruebas_rendimiento/readme](pruebas_rendimiento/readme).
 
 ## Usuarios, roles y permisos
-Al arrancar, Usuarios crea el administrador (`ADMIN_EMAIL` en `k8s/usuarios-deployment.yaml` y `ADMIN_PASSWORD` en `k8s/config.yaml`) y dos roles:
+Al arrancar, Usuarios crea dos roles y un usuario de cada uno: `admin@inventarios.com` y `bodeguero@inventarios.com`
+(los correos están en `k8s/usuarios-deployment.yaml` y las contraseñas en `k8s/config.yaml`):
 
 | Permiso | ADMIN | BODEGUERO |
 |---|:-:|:-:|
@@ -121,6 +141,7 @@ GUIA_EJECUCION.md      guía paso a paso para levantar y probar el sistema
 docker-compose.yml     apoyo para desarrollo local, junto con .env.example; no se usa en el despliegue
 ms-gateway/            API Gateway propio
 ms-<servicio>/         código, Dockerfile, init.sql (si aplica) y <servicio>.yaml (contrato OpenAPI)
+frontend/              páginas web, nginx.conf y su Dockerfile
 pruebas_rendimiento/   pruebas con Locust, 15 por integrante, y su Dockerfile (ver su readme)
 ```
 

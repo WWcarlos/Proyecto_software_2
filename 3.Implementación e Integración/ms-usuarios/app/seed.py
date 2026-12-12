@@ -51,15 +51,12 @@ def sembrar(db: Session) -> None:
         roles[nombre] = rol
     db.flush()
 
-    email = os.getenv("ADMIN_EMAIL", "admin@inventarios.com").lower()
-    password = os.getenv("ADMIN_PASSWORD")
-    if password and db.scalar(select(Usuario).where(Usuario.email == email)) is None:
-        db.add(
-            Usuario(
-                nombre="Administrador",
-                email=email,
-                password_hash=hash_password(password),
-                roles=[roles["ADMIN"]],
-            )
-        )
+    usuarios = [
+        ("Administrador", os.getenv("ADMIN_EMAIL", "admin@inventarios.com"), os.getenv("ADMIN_PASSWORD"), "ADMIN"),
+        ("Bodeguero", os.getenv("BODEGUERO_EMAIL", "bodeguero@inventarios.com"), os.getenv("BODEGUERO_PASSWORD"), "BODEGUERO"),
+    ]
+    for nombre, email, password, rol in usuarios:
+        email = email.lower()
+        if password and db.scalar(select(Usuario).where(Usuario.email == email)) is None:
+            db.add(Usuario(nombre=nombre, email=email, password_hash=hash_password(password), roles=[roles[rol]]))
     db.commit()

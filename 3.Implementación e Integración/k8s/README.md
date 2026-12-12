@@ -17,7 +17,7 @@ separado), igual que el estilo visto en clase:
 | `<servicio>-db-service.yaml` | Service | Nombre DNS `<servicio>-db` para que el servicio se conecte a su BD. |
 
 Servicios: `gateway` (sin BD), `usuarios`, `compras`, `productos`, `proveedores`, `inventarios`, `logistica`
-y `analitica`.
+y `analitica`. Ademas, `frontend` (sin BD): paginas web servidas con nginx.
 
 ## Levantar todo
 
@@ -35,6 +35,7 @@ docker build -t ms-proveedores:local ../ms-proveedores
 docker build -t ms-inventarios:local ../ms-inventarios
 docker build -t ms-logistica:local ../ms-logistica
 docker build -t ms-analitica:local ../ms-analitica
+docker build -t ms-frontend:local ../frontend
 
 minikube image load ms-gateway:local
 minikube image load ms-usuarios:local
@@ -44,6 +45,7 @@ minikube image load ms-proveedores:local
 minikube image load ms-inventarios:local
 minikube image load ms-logistica:local
 minikube image load ms-analitica:local
+minikube image load ms-frontend:local
 
 # 3) Aplicar todos los manifiestos de una vez
 kubectl apply -f .
@@ -54,7 +56,8 @@ kubectl get pods -w
 
 ## Probar por el gateway
 
-El gateway es el unico Service expuesto (NodePort 30080); los demas solo se alcanzan dentro del cluster.
+El gateway (NodePort 30080) es la unica entrada a los microservicios, que solo se alcanzan dentro del cluster.
+El frontend se abre en el NodePort 30081 y reenvia sus peticiones al gateway.
 
 ```bash
 kubectl port-forward svc/gateway 8080:8000
@@ -74,10 +77,10 @@ Al registrar una SALIDA en `/inventarios/movimientos`, el indicador `ROTACION_IN
 
 Todos siguen el mismo patron, con estas diferencias:
 
-- `gateway` no tiene base de datos y es el unico Service tipo NodePort.
+- `gateway` no tiene base de datos. El y `frontend` son los unicos Services tipo NodePort.
 - `usuarios-db` y `compras-db` no llevan `init.sql`: cada servicio crea sus tablas al arrancar.
   `usuarios` y `compras` se conectan con `DATABASE_URL`, armada con la contrasena del Secret.
-- `config.yaml` incluye `ADMIN_PASSWORD` para el administrador inicial (lo usa `usuarios`).
+- `config.yaml` incluye `ADMIN_PASSWORD` y `BODEGUERO_PASSWORD` para los dos usuarios iniciales (los usa `usuarios`).
 - Las demas BD llevan una copia de su `init.sql` en el ConfigMap `<servicio>-db-init`
   (si cambia el `init.sql` del servicio, hay que actualizar esa copia).
 - `inventarios` tiene `VALIDAR_PRODUCTO=true`: antes de registrar un movimiento pregunta a `productos`
@@ -113,15 +116,16 @@ responder unos segundos. Por eso se repartio segun la carga de cada servicio:
 | usuarios | 2 | 50m / 1 | el login (bcrypt) gasta mucha CPU |
 | compras | 3 | 100m / 1 | listado de órdenes paginado y pruebas de carga pico |
 | productos, proveedores, logistica | 3 | 100m / 1 | más capacidad bajo carga |
+| frontend | 2 | 50m / 500m | solo entrega archivos y reenvia al gateway |
 | bases de datos | 1 | sin limites | para no frenar las consultas |
 
 - La memoria es igual para todos (64Mi pedida / 256Mi de limite).
-- Todos los microservicios tienen `timeoutSeconds: 5` y `failureThreshold: 6` en la `livenessProbe`: con carga,
+- Todos los microservicios y el frontend tienen `timeoutSeconds: 5` y `failureThreshold: 6` en la `livenessProbe`: con carga,
   `/health` puede tardar mas de 1 s y eso no significa que el servicio este colgado. Solo se reinicia si `/health`
   no responde durante 1 minuto seguido (6 intentos cada 10 s).
 - `GET /inventarios/movimientos` esta paginado (`page`, `size`; 50 por defecto, maximo 100). Sin paginar devolvia
   todos los movimientos y, con 300 usuarios, el gateway pasaba su limite de 256Mi y Kubernetes lo mataba (OOMKilled).
-- Lo pedido (`requests`) suma 2,4 nucleos en total, asi que el sistema arranca aunque minikube tenga solo 4 CPU;
+- Lo pedido (`requests`) suma 2,5 nucleos en total, asi que el sistema arranca aunque minikube tenga solo 4 CPU;
   los limites son solo topes.
 
 ## Bajar todo
