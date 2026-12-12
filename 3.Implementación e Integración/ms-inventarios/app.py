@@ -18,6 +18,7 @@ DB_PORT = int(os.getenv("DB_PORT", 3306))
 DB_USER = os.getenv("DB_USER", "root")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "clave")
 DB_NAME = os.getenv("DB_NAME", "bd_inventarios")
+DB_POOL_SIZE = int(os.getenv("GUNICORN_THREADS", 4))
 API_TOKEN = os.getenv("token", "mi-token-super-secreto")
 
 ANALITICA_URL = os.getenv("ANALITICA_URL", "http://analitica:8000")
@@ -32,6 +33,8 @@ def get_db():
         user=DB_USER,
         password=DB_PASSWORD,
         database=DB_NAME,
+        pool_name="inventarios",
+        pool_size=DB_POOL_SIZE,
     )
 
 
