@@ -1,2 +1,1 @@
 Method,Name,Error,Occurrences,First Seen,Last Seen
-POST,POST /inventarios/movimientos (SALIDA),HTTPError('502 Server Error: BAD GATEWAY for url: POST /inventarios/movimientos (SALIDA)'),1,2026-12-10T23:20:46Z,2026-12-10T23:20:46Z
